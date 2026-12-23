@@ -1,0 +1,19 @@
+From: boss@example.com
+Subject: Fwd: =?utf-8?b?0L/QtdGA0LXRgdGL0LvQutCw?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=F
+
+--F
+Content-Type: text/plain; charset=koi8-r
+Content-Transfer-Encoding: 8bit
+
+Смотри ниже.
+--F
+Content-Type: message/rfc822
+
+From: x@example.com
+Subject: inner (1)
+Content-Type: text/plain
+
+inner body
+--F--

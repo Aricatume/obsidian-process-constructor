@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "node готовые.mjs && node build.mjs",
+    "dev": "node dev.mjs",
+    "test": "node --test test_llm.mjs test_all.mjs test_text.mjs test_kits.mjs test_auto.mjs test_book.mjs test_ready.mjs test_fields.mjs test_layers.mjs test_links.mjs test_reach.mjs"
+  },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}
