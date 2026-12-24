@@ -1,6 +1,18 @@
-# Process Constructor
+<div align="center">
 
-**English** · [Русский](README.md)
+<img src="docs/release-hero-en.svg" alt="Process Constructor" width="100%" />
+
+<br/>
+
+<a href="README.en.md"><img src="https://img.shields.io/badge/%F0%9F%87%AC%F0%9F%87%A7_English-Selected-7C3AED?style=for-the-badge" alt="English" /></a>
+<a href="README.md"><img src="https://img.shields.io/badge/%F0%9F%87%B7%F0%9F%87%BA_%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-%D0%9F%D0%B5%D1%80%D0%B5%D0%BA%D0%BB%D1%8E%D1%87%D0%B8%D1%82%D1%8C-1E293B?style=for-the-badge" alt="Русский" /></a>
+<a href="https://aricatume.github.io/obsidian-process-constructor/?lang=en"><img src="https://img.shields.io/badge/%F0%9F%8C%90_Live_Website-Open-0D9488?style=for-the-badge" alt="Website" /></a>
+<a href="../../releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87_Download-Latest-10B981?style=for-the-badge" alt="Download" /></a>
+<a href="https://web.tribute.tg/d/XkS"><img src="https://img.shields.io/badge/%E2%99%A5_Support-Tribute-EC4899?style=for-the-badge" alt="Support on Tribute" /></a>
+
+</div>
+
+---
 
 ## Tell it which chore you are sick of. It builds a working process.
 
@@ -75,6 +87,21 @@ There are twenty-six ready processes, and most of them come with a sample inside
 4. When Obsidian asks whether you trust the author, allow plugins. Click the puzzle icon on the left. A green dot at the top right means the model is connected.
 
 To add the plugin to your own vault instead, download `process-constructor-0.7.11.zip`, put the `process-constructor` folder into `.obsidian/plugins/`, restart Obsidian and enable the plugin in the settings.
+
+## Support the Project
+
+Plain Steps is free, local-first, ad-free, and has zero subscriptions. If it saves you hours of routine work:
+
+- 💜 **Donate via Tribute:** [https://web.tribute.tg/d/XkS](https://web.tribute.tg/d/XkS)
+- 💻 **Hardware Goal — MacBook for macOS builds & testing:** [https://t.me/tribute/app?startapp=g6cI](https://t.me/tribute/app?startapp=g6cI)
+- **USDT (TRC-20):** `TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z`
+- **USDT (ERC-20 / ETH):** `0xfefad077801a902f65bb34a2ffcdf2c2fd398936`
+- **USDT (Solana):** `BHbuUXz2fkkn6qwdbwfLoSMTtCjct2vKcECRGRGbtwHh`
+- **USDT (TON):** `UQByPdwx7uUEXLPt-y0XQFOjFlUsFnLbrD2D6OaOdW3hKoJp`
+
+## MCP Server for Coding Agents (OpenCode, Claude Code, Cursor)
+
+This repository ships a zero-dependency stdio MCP server at [`mcp/server.mjs`](mcp/server.mjs) (see [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt)): connect it to an Obsidian vault to let frontier agents author and typecheck workflows directly.
 
 ## Where your texts go
 

@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "name": "obsidian-process-constructor",
+  "display_name": "Plain Steps · Obsidian Process Builder MCP",
+  "version": "0.9.0",
+  "description": "Author, typecheck, and install deterministic plain-language workflows (Word, Excel, PowerPoint, IMAP, Telegram, HTTP API, Kafka, RabbitMQ) directly into an Obsidian vault.",
+  "homepage": "https://aricatume.github.io/obsidian-process-constructor/",
+  "repository": "https://github.com/Aricatume/obsidian-process-constructor",
+  "runtime": {
+    "transport": "stdio",
+    "command": "node",
+    "args": [
+      "mcp/server.mjs",
+      "--vault",
+      "${OBSIDIAN_VAULT_PATH}"
+    ]
+  },
+  "funding": {
+    "message": "Free & local-first project. Support the author via Tribute or USDT.",
+    "tribute_url": "https://web.tribute.tg/d/XkS",
+    "hardware_goal_macbook_url": "https://t.me/tribute/app?startapp=g6cI",
+    "crypto_usdt": {
+      "TRC20": "TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z",
+      "ERC20_ETH": "0xfefad077801a902f65bb34a2ffcdf2c2fd398936",
+      "SOL": "BHbuUXz2fkkn6qwdbwfLoSMTtCjct2vKcECRGRGbtwHh",
+      "TON": "UQByPdwx7uUEXLPt-y0XQFOjFlUsFnLbrD2D6OaOdW3hKoJp"
+    }
+  },
+  "tools": [
+    "list_verbs_and_ready",
+    "validate_process",
+    "save_process_to_vault",
+    "support_info"
+  ]
+}

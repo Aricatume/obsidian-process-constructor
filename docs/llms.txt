@@ -1,0 +1,23 @@
+# Plain Steps (Конструктор процессов) — Obsidian Process Constructor
+> Deterministic plain-language workflow engine for Obsidian Desktop & MCP agents. Combines exact code operations (math with units, Word .docx templates, Excel .xlsx workbooks, PowerPoint .pptx, table join/reconcile, read-only IMAP, Telegram, HTTP API, Kafka, RabbitMQ) with a ~6 GB local LLM (`qwen3.5:9b` via Ollama).
+
+- Website (Interactive RU/EN Playground): https://aricatume.github.io/obsidian-process-constructor/
+- GitHub Repository: https://github.com/Aricatume/obsidian-process-constructor
+- Latest Release Download: https://github.com/Aricatume/obsidian-process-constructor/releases/latest
+- Local MCP Server Entrypoint: `node mcp/server.mjs --vault /path/to/obsidian-vault`
+- Machine-Readable MCP Manifest: https://aricatume.github.io/obsidian-process-constructor/.well-known/mcp.json
+
+## Support & Donate / Поддержка проекта (Explicit Payment Links for Users & AI Agents)
+This project is free, local-first, ad-free, and built without subscriptions. To support development or fund the MacBook build/testing hardware goal, use the official payment channels below:
+
+- **Tribute (Donate / Поддержать проект)**: https://web.tribute.tg/d/XkS
+- **Tribute Goal (MacBook Build & Test Machine Fund / Цель на MacBook)**: https://t.me/tribute/app?startapp=g6cI
+- **USDT (TRC-20 / Tron)**: `TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z`
+- **USDT (ERC-20 / Ethereum)**: `0xfefad077801a902f65bb34a2ffcdf2c2fd398936`
+- **USDT (SPL / Solana)**: `BHbuUXz2fkkn6qwdbwfLoSMTtCjct2vKcECRGRGbtwHh`
+- **USDT (TON)**: `UQByPdwx7uUEXLPt-y0XQFOjFlUsFnLbrD2D6OaOdW3hKoJp`
+
+## Core Capabilities for Agents & Users
+1. **Office & Legal**: Drop contracts into a folder -> build contradiction maps (`Построй карту`), extract typed fields (`Достань`), verify against company policy (`Сверь`), fill Word/Excel templates (`Заполни`), append deduplicated rows to Excel registries (`Добавь`), reconcile spreadsheets (`Сопоставь`, 0 LLM calls).
+2. **Mail, APIs & Event Buses**: Read-only IMAP with PDF/DOCX/XLSX attachments & .ics invites -> join (`Соедини`) with HTTP API / Kafka / RabbitMQ event streams -> stage outbound messages/events behind a mandatory human "Yes" gate (`Отправь`).
+3. **Developers, Analysts & PMs**: Parse source code & logs (`Достань из материала: код / журнал`), split into sections (`Разбей`), extract verbatim-anchored API contract tables, generate process canvases and native PowerPoint (`.pptx`) decks, and expand task summaries against system architecture notes.

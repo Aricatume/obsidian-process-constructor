@@ -1,6 +1,18 @@
-# Конструктор процессов
+<div align="center">
 
-[English](README.en.md) · **Русский**
+<img src="docs/release-hero-ru.svg" alt="Конструктор процессов" width="100%" />
+
+<br/>
+
+<a href="README.md"><img src="https://img.shields.io/badge/%F0%9F%87%B7%F0%9F%87%BA_%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-%D0%92%D1%8B%D0%B1%D1%80%D0%B0%D0%BD-7C3AED?style=for-the-badge" alt="Русский" /></a>
+<a href="README.en.md"><img src="https://img.shields.io/badge/%F0%9F%87%AC%F0%9F%87%A7_English-Switch_Language-1E293B?style=for-the-badge" alt="English" /></a>
+<a href="https://aricatume.github.io/obsidian-process-constructor/?lang=ru"><img src="https://img.shields.io/badge/%F0%9F%8C%90_%D0%A1%D0%B0%D0%B9%D1%82-%D0%9E%D1%82%D0%BA%D1%80%D1%8B%D1%82%D1%8C-0D9488?style=for-the-badge" alt="Сайт" /></a>
+<a href="../../releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87_%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-Latest-10B981?style=for-the-badge" alt="Скачать" /></a>
+<a href="https://web.tribute.tg/d/XkS"><img src="https://img.shields.io/badge/%E2%99%A5_%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C-Tribute-EC4899?style=for-the-badge" alt="Поддержать в Tribute" /></a>
+
+</div>
+
+---
 
 ## Расскажите, какая рутина вас достала. Плагин соберёт из этого рабочий процесс.
 
@@ -205,6 +217,21 @@
 - Длинные документы без видеокарты обрабатываются долго: вопрос по 44 страницам за 11 минут не закончился. На маке с такими объёмами не проверяли.
 - Интерфейс только на русском.
 - На телефонах и планшетах плагин не работает, только на компьютере.
+
+## Поддержать проект
+
+Плагин бесплатный, без рекламы, телеметрии и платных подписок. Если он экономит вам рабочие часы:
+
+- 💜 **Поддержать проект в Tribute:** [https://web.tribute.tg/d/XkS](https://web.tribute.tg/d/XkS)
+- 💻 **Цель — собрать на MacBook для сборок и тестов:** [https://t.me/tribute/app?startapp=g6cI](https://t.me/tribute/app?startapp=g6cI)
+- **USDT (TRC-20):** `TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z`
+- **USDT (ERC-20 / ETH):** `0xfefad077801a902f65bb34a2ffcdf2c2fd398936`
+- **USDT (Solana):** `BHbuUXz2fkkn6qwdbwfLoSMTtCjct2vKcECRGRGbtwHh`
+- **USDT (TON):** `UQByPdwx7uUEXLPt-y0XQFOjFlUsFnLbrD2D6OaOdW3hKoJp`
+
+## Сборка процессов через ИИ-агентов (MCP для OpenCode, Claude Code, Cursor)
+
+Репозиторий содержит готовый локальный MCP-сервер [`mcp/server.mjs`](mcp/server.mjs) (описание для агентов в [`AGENTS.md`](AGENTS.md) и [`llms.txt`](llms.txt)): подключите его к вашему хранилищу Obsidian, и большой агент сам соберёт и проверит процесс через тайпчекер ядра.
 
 ## Для разработчиков
 

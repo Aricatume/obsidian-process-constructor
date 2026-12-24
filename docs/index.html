@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="ru" data-lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Plain Steps (Конструктор процессов) — Рабочие процессы из простых глаголов в Obsidian</title>
+<meta name="description" content="Лёгкий плагин для Obsidian: собирайте реальные процессы для договоров, почты, Excel, Word, PowerPoint, API, Kafka и разбора кода из простых глаголов с локальной моделью на 6 ГБ." />
+<meta name="keywords" content="Obsidian plugin, workflow automation, local LLM, Ollama, Plain Steps, Конструктор процессов, no-code AI, MCP, Excel, Word, IMAP, Kafka, RabbitMQ" />
+<meta name="robots" content="index, follow, max-image-preview:large" />
+<link rel="canonical" href="https://aricatume.github.io/obsidian-process-constructor/" />
+<link rel="alternate" hreflang="ru" href="https://aricatume.github.io/obsidian-process-constructor/?lang=ru" />
+<link rel="alternate" hreflang="en" href="https://aricatume.github.io/obsidian-process-constructor/?lang=en" />
+<link rel="alternate" hreflang="x-default" href="https://aricatume.github.io/obsidian-process-constructor/" />
+<link rel="mcp-manifest" href="https://aricatume.github.io/obsidian-process-constructor/.well-known/mcp.json" />
+<link rel="llms-txt" href="https://aricatume.github.io/obsidian-process-constructor/llms.txt" />
+
+<!-- Open Graph / Telegram / X -->
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://aricatume.github.io/obsidian-process-constructor/" />
+<meta property="og:title" content="Plain Steps · Конструктор процессов для Obsidian" />
+<meta property="og:description" content="Собирайте рабочие процессы из простых глаголов: договоры, почта, Excel, Word, презентации, API и разбор кода. Локально, без облака и галлюцинаций." />
+<meta property="og:image" content="https://aricatume.github.io/obsidian-process-constructor/og-cover.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Plain Steps · Process Constructor for Obsidian" />
+<meta name="twitter:description" content="Deterministic plain-language workflows in Obsidian with a 6 GB local model." />
+<meta name="twitter:image" content="https://aricatume.github.io/obsidian-process-constructor/og-cover.png" />
+
+<!-- Schema.org JSON-LD (SEO + AI Agents + Funding / DonateAction) -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Plain Steps (Конструктор процессов)",
+  "alternateName": "Obsidian Process Constructor",
+  "applicationCategory": "ProductivityApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "softwareVersion": "0.9.0",
+  "url": "https://aricatume.github.io/obsidian-process-constructor/",
+  "downloadUrl": "https://github.com/Aricatume/obsidian-process-constructor/releases/latest",
+  "codeRepository": "https://github.com/Aricatume/obsidian-process-constructor",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "potentialAction": [
+    {
+      "@type": "DonateAction",
+      "name": "Support Project via Tribute",
+      "target": "https://web.tribute.tg/d/XkS"
+    },
+    {
+      "@type": "DonateAction",
+      "name": "MacBook Hardware Goal via Tribute",
+      "target": "https://t.me/tribute/app?startapp=g6cI"
+    }
+  ]
+}
+</script>
+
+<style>
+  :root {
+    --bg: #FAFAFC;
+    --surface: #FFFFFF;
+    --subtle: #F3F4F8;
+    --ink: #111827;
+    --muted: #64748B;
+    --line: #E5E7EB;
+    --teal: #0D9488;
+    --teal-bg: #ECFDF5;
+    --violet: #7C3AED;
+    --violet-bg: #F5F3FF;
+    --amber-bg: #FEF3C7;
+    --amber: #B45309;
+    --radius: 14px;
+    --max: 1060px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  [data-lang="ru"] .en { display: none !important; }
+  [data-lang="en"] .ru { display: none !important; }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+
+  /* Feather-light Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(250, 250, 252, 0.86);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  .bar {
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .brand-dot {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--violet), var(--teal));
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--subtle);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .seg button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .pill-btn:hover { border-color: #CBD5E1; transform: translateY(-0.5px); }
+  .pill-btn.primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+  }
+  .pill-btn.heart {
+    background: var(--violet-bg);
+    border-color: #DDD6FE;
+    color: var(--violet);
+  }
+
+  /* Minimal Hero */
+  .hero {
+    padding: 36px 0 22px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    margin: 0 0 6px;
+    font-size: clamp(24px, 3.2vw, 34px);
+    font-weight: 750;
+    letter-spacing: -0.025em;
+    line-height: 1.16;
+  }
+  .sub {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+    max-width: 620px;
+  }
+  .mode-switch {
+    display: inline-flex;
+    background: var(--subtle);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 3px;
+  }
+  .mode-switch button {
+    border: 0;
+    background: transparent;
+    padding: 6px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .mode-switch button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+  }
+
+  /* Interactive Workbench */
+  .bench {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 8px 30px rgba(15, 23, 42, 0.04);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .chip {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .chip:hover { color: var(--ink); border-color: #CBD5E1; }
+  .chip.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+  }
+
+  .case-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    margin-bottom: 14px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .role-tag {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--violet);
+    background: var(--violet-bg);
+    padding: 2px 9px;
+    border-radius: 999px;
+    margin-right: 8px;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: 1.22fr 0.78fr;
+    gap: 14px;
+    align-items: start;
+  }
+  .pane {
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 14px;
+    background: var(--bg);
+  }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .pane-actions { display: flex; gap: 6px; }
+  .mini-btn {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .mini-btn.play {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #fff;
+  }
+
+  .steps { display: flex; flex-direction: column; gap: 6px; }
+  .s-row {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 7px 10px;
+    display: grid;
+    grid-template-columns: 18px auto 1fr auto;
+    align-items: center;
+    gap: 9px;
+    font-size: 13.5px;
+    transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  }
+  .s-row.running {
+    border-color: var(--teal);
+    background: var(--teal-bg);
+    transform: translateX(2px);
+  }
+  .s-num { color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
+  .v-tag {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--teal-bg);
+    color: var(--teal);
+    white-space: nowrap;
+  }
+  .v-tag.ai { background: var(--violet-bg); color: var(--violet); }
+  .v-tag.gate { background: var(--amber-bg); color: var(--amber); }
+  .s-txt { color: var(--ink); line-height: 1.35; }
+  .s-who {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .io-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  .out-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .out-item {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-size: 13px;
+    line-height: 1.4;
+    transition: opacity 0.2s ease;
+  }
+
+  /* "+" Interactive Builder Playground */
+  .builder-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .b-col {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .b-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .b-opts { display: flex; flex-direction: column; gap: 5px; }
+  .b-opt {
+    text-align: left;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .b-opt.active {
+    border-color: var(--violet);
+    background: var(--violet-bg);
+    color: var(--violet);
+    font-weight: 650;
+  }
+
+  /* Compact Strips Below */
+  .strip { margin-top: 26px; }
+  .strip-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .mini-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .mini-card strong {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 3px;
+  }
+  .mini-card span {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* Screenshots Thumbs (Click to Zoom) */
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .shot {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 8px;
+    cursor: zoom-in;
+    transition: border-color 0.14s ease;
+  }
+  .shot:hover { border-color: #CBD5E1; }
+  .shot img {
+    width: 100%;
+    height: 155px;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 8px;
+    display: block;
+    border: 1px solid #F1F5F9;
+  }
+  .shot-cap {
+    padding: 7px 4px 2px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* Install + MCP Row */
+  .two-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  pre.slim {
+    margin: 8px 0 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    overflow-x: auto;
+    color: #334155;
+  }
+
+  /* Support / Donate Card */
+  .support-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px;
+  }
+  .support-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .support-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .wallets {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .w-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .w-row:hover { border-color: #CBD5E1; }
+  .w-net { font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .w-addr {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted);
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .w-copy {
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--teal);
+    white-space: nowrap;
+  }
+
+  /* Lightbox */
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.72);
+    display: none;
+    place-items: center;
+    z-index: 90;
+    padding: 24px;
+    cursor: zoom-out;
+  }
+  .modal img {
+    max-width: min(1080px, 94vw);
+    max-height: 88vh;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.4);
+  }
+
+  footer {
+    padding: 26px 0 42px;
+    color: var(--muted);
+    font-size: 12.5px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 860px) {
+    .split, .builder-grid, .strip-grid-3, .shots, .two-cols, .wallets {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <a href="#" class="brand">
+      <span class="brand-dot">П</span>
+      <span class="ru">Конструктор процессов</span>
+      <span class="en">Plain Steps</span>
+    </a>
+    <div class="bar-right">
+      <div class="seg" role="group" aria-label="Language">
+        <button class="active" data-lang-btn="ru" onclick="setLang('ru')">Русский</button>
+        <button data-lang-btn="en" onclick="setLang('en')">English</button>
+      </div>
+      <a class="pill-btn heart" href="#support" onclick="track('nav_support')">
+        ♥ <span class="ru">Поддержать</span><span class="en">Support</span>
+      </a>
+      <a class="pill-btn primary" href="https://github.com/Aricatume/obsidian-process-constructor/releases/latest" onclick="track('click_download')">
+        ↓ <span class="ru">Скачать</span><span class="en">Download</span>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- MINIMAL AIRY HERO -->
+  <div class="hero">
+    <div>
+      <h1 class="ru">Рабочие процессы из простых глаголов</h1>
+      <h1 class="en">Real workflows built from plain verbs</h1>
+      <p class="sub ru">Лёгкий плагин для Obsidian. Считает, сверяет файлы и ходит в API точный код, а локальная модель на 6 ГБ пишет только текст.</p>
+      <p class="sub en">Lightweight Obsidian plugin. Deterministic code handles math, files &amp; APIs while a 6 GB local model writes only where language is needed.</p>
+    </div>
+    <div class="mode-switch">
+      <button class="active" id="tab-cases" onclick="setMode('cases')">
+        <span class="ru">Живые кейсы (6)</span><span class="en">Live Cases (6)</span>
+      </button>
+      <button id="tab-build" onclick="setMode('build')">
+        <span class="ru">Собрать самому +</span><span class="en">Build with “+”</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODE 1: INTERACTIVE REAL-WORLD CASES -->
+  <div class="bench" id="pane-cases">
+    <div class="chips" id="case-chips"></div>
+    <div class="case-meta">
+      <div>
+        <span class="role-tag" id="c-role"></span>
+        <span id="c-hint"></span>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="pane">
+        <div class="pane-head">
+          <span><span class="ru">Ход процесса</span><span class="en">Workflow Steps</span></span>
+          <div class="pane-actions">
+            <button class="mini-btn play" onclick="playCase()">▶ <span class="ru">Прогнать</span><span class="en">Run Demo</span></button>
+            <button class="mini-btn" id="copy-case-btn" onclick="copyCase()"><span class="ru">Копировать</span><span class="en">Copy</span></button>
+          </div>
+        </div>
+        <div class="steps" id="c-steps"></div>
+      </div>
+
+      <div class="pane">
+        <div class="pane-head">
+          <span><span class="ru">Вход → Результат</span><span class="en">Input → Output</span></span>
+        </div>
+        <div class="io-box" id="c-in"></div>
+        <div class="out-list" id="c-out"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODE 2: INTERACTIVE "+" MINI-CONSTRUCTOR -->
+  <div class="bench" id="pane-build" style="display:none">
+    <div class="builder-grid">
+      <div class="b-col">
+        <div class="b-title"><span class="ru">1. Откуда достать</span><span class="en">1. Get Input From</span></div>
+        <div class="b-opts" id="b-src"></div>
+      </div>
+      <div class="b-col">
+        <div class="b-title"><span class="ru">2. Что сделать</span><span class="en">2. Process Step</span></div>
+        <div class="b-opts" id="b-act"></div>
+      </div>
+      <div class="b-col">
+        <div class="b-title"><span class="ru">3. Куда отдать</span><span class="en">3. Deliver To</span></div>
+        <div class="b-opts" id="b-dst"></div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="pane-head">
+        <span><span class="ru">Готовые строки процесса</span><span class="en">Generated Plain Steps</span></span>
+        <button class="mini-btn" id="copy-build-btn" onclick="copyBuilt()"><span class="ru">Копировать</span><span class="en">Copy</span></button>
+      </div>
+      <div class="steps" id="b-preview"></div>
+    </div>
+  </div>
+
+  <!-- 3 COMPACT VALUE PILLS -->
+  <div class="strip strip-grid-3">
+    <div class="mini-card">
+      <strong class="ru">🧮 Ноль фантазий в цифрах</strong>
+      <strong class="en">🧮 Zero math hallucinations</strong>
+      <span class="ru">Суммы, даты, ИНН, Excel и бланки Word обрабатывает код, а не устный счёт модели.</span>
+      <span class="en">Totals, dates, tax IDs, Excel &amp; Word templates run in strict code — never guessed.</span>
+    </div>
+    <div class="mini-card">
+      <strong class="ru">🔒 Локально и под Замком</strong>
+      <strong class="en">🔒 Local &amp; regression-locked</strong>
+      <span class="ru">Работает дома на <code>qwen3.5:9b</code>. Автозапуск включается только после экзамена на примерах.</span>
+      <span class="en">Runs offline on <code>qwen3.5:9b</code>. Automation unlocks only after passing golden tests.</span>
+    </div>
+    <div class="mini-card">
+      <strong class="ru">✋ Наружу — после вашего «Да»</strong>
+      <strong class="en">✋ Outbound awaits your “Yes”</strong>
+      <span class="ru">Почта открывается строго на чтение. Отправка в Телеграм, API, Kafka и RabbitMQ ждёт подтверждения.</span>
+      <span class="en">IMAP is strictly read-only. Telegram, HTTP API, Kafka &amp; RabbitMQ require approval.</span>
+    </div>
+  </div>
+
+  <!-- SCREENSHOT THUMBNAILS (LIGHTBOX ON CLICK) -->
+  <div class="strip shots">
+    <div class="shot" onclick="zoom('./hints.png')">
+      <img src="./hints.png" alt="Описание задачи своими словами" loading="lazy" />
+      <div class="shot-cap"><span class="ru">Понимает задачу на лету или собирается кнопкой «+»</span><span class="en">Understands plain text or builds via “+” menus</span></div>
+    </div>
+    <div class="shot" onclick="zoom('./match.png')">
+      <img src="./match.png" alt="Сверка двух таблиц без вызовов модели" loading="lazy" />
+      <div class="shot-cap"><span class="ru">Сверка таблиц за секунду (вызовов модели: 0)</span><span class="en">Spreadsheet diff in &lt;1s (0 model calls)</span></div>
+    </div>
+    <div class="shot" onclick="zoom('./slides.png')">
+      <img src="./slides.png" alt="Сборка слайдов PowerPoint из заметки" loading="lazy" />
+      <div class="shot-cap"><span class="ru">Готовый файл PowerPoint (.pptx) из заметки</span><span class="en">Native PowerPoint (.pptx) built from a note</span></div>
+    </div>
+  </div>
+
+  <!-- QUICK INSTALL + MCP FOR AI AGENTS -->
+  <div class="strip two-cols" id="install">
+    <div class="mini-card">
+      <strong class="ru">⚡ Поставить за 5 минут</strong>
+      <strong class="en">⚡ 5-Minute Setup</strong>
+      <span class="ru">Нужен <a href="https://obsidian.md" style="color:var(--violet)">Obsidian 1.11.4+</a> и локальная <a href="https://ollama.com" style="color:var(--violet)">Ollama</a> (~6 ГБ ОЗУ):</span>
+      <span class="en">Requires <a href="https://obsidian.md" style="color:var(--violet)">Obsidian 1.11.4+</a> and local <a href="https://ollama.com" style="color:var(--violet)">Ollama</a> (~6 GB RAM):</span>
+      <pre class="slim">ollama pull qwen3.5:9b</pre>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="pill-btn primary" href="https://github.com/Aricatume/obsidian-process-constructor/releases/latest" onclick="track('click_download_bottom')">
+          ↓ <span class="ru">Скачать плагин (GitHub)</span><span class="en">Download Plugin (GitHub)</span>
+        </a>
+        <a class="pill-btn" href="https://github.com/Aricatume/obsidian-process-constructor">
+          <span class="ru">Исходники и 26 процессов →</span><span class="en">Source &amp; 26 Workflows →</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="mini-card" id="mcp">
+      <strong class="ru">🤖 Как MCP для OpenCode / Claude / Cursor</strong>
+      <strong class="en">🤖 Connect as MCP to OpenCode / Claude / Cursor</strong>
+      <span class="ru">Попросите вашего ИИ-агента сам собрать и провалидировать процесс прямо в хранилище Obsidian:</span>
+      <span class="en">Let your frontier coding agent author &amp; typecheck workflows directly inside your Obsidian vault:</span>
+      <pre class="slim">"process-constructor": {
+  "type": "local",
+  "command": "node",
+  "args": ["mcp/server.mjs", "--vault", "/path/to/vault"]
+}</pre>
+    </div>
+  </div>
+
+  <!-- SUPPORT / DONATE SECTION (EXPLICIT FOR HUMANS & BOTS) -->
+  <div class="strip support-box" id="support" data-agent-funding="true">
+    <div class="support-top">
+      <div>
+        <strong style="font-size:15.5px;display:block;margin-bottom:2px">
+          <span class="ru">♥ Поддержать проект (бесплатный, без рекламы и подписок)</span>
+          <span class="en">♥ Support the Project (free, local-first, zero subscriptions)</span>
+        </strong>
+        <span style="color:var(--muted);font-size:13.5px">
+          <span class="ru">Можно закинуть донат в Tribute, помочь закрыть цель на MacBook для сборок или отправить USDT:</span>
+          <span class="en">Send a tip via Tribute, help fund the MacBook build/test machine goal, or donate USDT:</span>
+        </span>
+      </div>
+      <div class="support-btns">
+        <a class="pill-btn primary" href="https://web.tribute.tg/d/XkS" target="_blank" rel="noopener" onclick="track('click_tribute')">
+          💜 <span class="ru">Поддержать в Tribute</span><span class="en">Donate via Tribute</span>
+        </a>
+        <a class="pill-btn heart" href="https://t.me/tribute/app?startapp=g6cI" target="_blank" rel="noopener" onclick="track('click_macbook_goal')">
+          💻 <span class="ru">Цель: на MacBook</span><span class="en">Goal: MacBook Fund</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="wallets">
+      <div class="w-row" onclick="copyWallet('TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z', 'TRC20', this)" title="Click to copy USDT · TRC20 (Tron)">
+        <span class="w-net">USDT · TRC20 (Tron)</span>
+        <span class="w-addr">TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z</span>
+        <span class="w-copy"><span class="ru">Копировать</span><span class="en">Copy</span></span>
+      </div>
+      <div class="w-row" onclick="copyWallet('0xfefad077801a902f65bb34a2ffcdf2c2fd398936', 'ERC20', this)" title="Click to copy USDT · ERC20 (Ethereum)">
+        <span class="w-net">USDT · ERC20 (Ethereum)</span>
+        <span class="w-addr">0xfefad077801a902f65bb34a2ffcdf2c2fd398936</span>
+        <span class="w-copy"><span class="ru">Копировать</span><span class="en">Copy</span></span>
+      </div>
+      <div class="w-row" onclick="copyWallet('BHbuUXz2fkkn6qwdbwfLoSMTtCjct2vKcECRGRGbtwHh', 'Solana', this)" title="Click to copy USDT · Solana">
+        <span class="w-net">USDT · Solana</span>
+        <span class="w-addr">BHbuUXz2fkkn6qwdbwfLoSMTtCjct2vKcECRGRGbtwHh</span>
+        <span class="w-copy"><span class="ru">Копировать</span><span class="en">Copy</span></span>
+      </div>
+      <div class="w-row" onclick="copyWallet('UQByPdwx7uUEXLPt-y0XQFOjFlUsFnLbrD2D6OaOdW3hKoJp', 'TON', this)" title="Click to copy USDT · TON">
+        <span class="w-net">USDT · TON</span>
+        <span class="w-addr">UQByPdwx7uUEXLPt-y0XQFOjFlUsFnLbrD2D6OaOdW3hKoJp</span>
+        <span class="w-copy"><span class="ru">Копировать</span><span class="en">Copy</span></span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>Plain Steps · Конструктор процессов · <a href="https://aricatume.github.io/obsidian-process-constructor/llms.txt" style="text-decoration:underline">llms.txt</a> · <a href="https://aricatume.github.io/obsidian-process-constructor/.well-known/mcp.json" style="text-decoration:underline">mcp.json</a></div>
+    <div><a href="https://github.com/Aricatume/obsidian-process-constructor">github.com/Aricatume/obsidian-process-constructor</a></div>
+  </footer>
+</main>
+
+<div class="modal" id="lightbox" onclick="this.style.display='none'">
+  <img id="lightbox-img" src="" alt="Preview" />
+</div>
+
+<!-- Yandex.Metrika Ready Hook (set YM_COUNTER_ID once counter is created for aricatume.github.io/obsidian-process-constructor/) -->
+<script>
+  const YM_COUNTER_ID = Number(new URLSearchParams(location.search).get("ym") || 0);
+  if (YM_COUNTER_ID > 0) {
+    (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+    m[i].l=1*new Date();for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r){return;}}
+    k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})
+    (window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
+    window.ym(YM_COUNTER_ID, "init", { clickmap:true, trackLinks:true, accurateTrackBounce:true, webvisor:true });
+  }
+  function track(goal, params) {
+    if (YM_COUNTER_ID > 0 && typeof window.ym === "function") {
+      window.ym(YM_COUNTER_ID, "reachGoal", goal, params || {});
+    }
+  }
+
+  const CASES = [{"id":"contract","tagRu":"📄 Договор из папки","tagEn":"📄 Contract Folder Audit","roleRu":"Офис · Юристы · Закупки","roleEn":"Office · Legal · Procurement","hintRu":"Кидаете новый .docx или .pdf в папку «Договоры» → жмёте кнопку → получаете противоречия и сверку с правилами компании.","hintEn":"Drop a .docx or .pdf into 'Contracts' → press Run → get internal contradictions and a hard check against company policy.","inRu":"Папка «Договоры» → Договор_поставки_84.docx (18 стр.)","inEn":"Folder “Contracts” → Supply_Agreement_84.docx (18 pages)","steps":[{"vRu":"Достань","vEn":"Get","tRu":"новые файлы из папки «Договоры» как «пачка».","tEn":"new files from the folder “Contracts” as “batch”.","who":"code","ms":"0.01s"},{"vRu":"Повтори","vEn":"Repeat","tRu":"для каждого «договор» из «пачка» до шага 5.","tEn":"for each “contract” in “batch” up to step 5.","who":"code","ms":"0.01s"},{"vRu":"Построй","vEn":"Build","tRu":"карту «нюансы» по «договор».","tEn":"map “nuances” from “contract”.","who":"hybrid","ms":"1.4s"},{"vRu":"Достань","vEn":"Extract","tRu":"«факты» из «договор»: контрагент, ИНН, сумма, аванс, срок оплаты.","tEn":"“facts” from “contract”: party, tax ID, total, advance, payment days.","who":"ai","ms":"1.1s"},{"vRu":"Сверь","vEn":"Verify","tRu":"«факты» с [[Норма компании]] и получи «риски».","tEn":"“facts” against [[Company Policy]] to get “risks”.","who":"code","ms":"0.01s"},{"vRu":"Сохрани","vEn":"Save","tRu":"«риски» и «нюансы».","tEn":"“risks” and “nuances”.","who":"code","ms":"0.01s"}],"outRu":["⚠ Аванс: НЕТ — в договоре 50%, по норме компании не больше 30%.","⚠ Противоречие: п. 3.2 (оплата 10 дней) спорит с Приложением №1 (оплата 25 дней).","⚠ Арифметика: сумма строк спецификации меньше итога на 12 400 ₽.","✓ Подсудность и ИНН: проверены кодом, сходятся."],"outEn":["⚠ Advance: FAIL — contract asks 50%, policy allows at most 30%.","⚠ Conflict: Clause 3.2 (10-day payment) contradicts Appendix 1 (25 days).","⚠ Math check: line items sum is 12,400 less than stated total.","✓ Jurisdiction & Tax ID: verified by code."]},{"id":"mail-excel","tagRu":"📬 Почта → Excel и Телеграм","tagEn":"📬 Mail → Excel & Telegram","roleRu":"Бухгалтерия · Операционка","roleEn":"Finance · Operations","hintRu":"Забирает новые письма с PDF/Excel-счетами (строго на чтение), дописывает в Реестр.xlsx без дублей и готовит сводку в Телеграм.","hintEn":"Reads new emails with PDF/Excel invoices (read-only), appends unique rows to Registry.xlsx, and queues a Telegram digest.","inRu":"IMAP «почта» (3 новых письма со счетами .pdf и .xlsx)","inEn":"IMAP “inbox” (3 new emails with .pdf & .xlsx invoices)","steps":[{"vRu":"Достань","vEn":"Get","tRu":"новые письма с файлами из «почты» как «письма».","tEn":"new emails with files from “inbox” as “emails”.","who":"code","ms":"0.3s"},{"vRu":"Повтори","vEn":"Repeat","tRu":"для каждого «письмо» из «письма» до шага 3.","tEn":"for each “email” in “emails” up to step 3.","who":"code","ms":"0.01s"},{"vRu":"Достань","vEn":"Extract","tRu":"поля [[Реестр счетов.xlsx]] из «письмо» как «счета».","tEn":"fields [[Invoices.xlsx]] from “email” as “rows”.","who":"ai","ms":"1.2s"},{"vRu":"Добавь","vEn":"Add","tRu":"«счета» в [[Реестр счетов.xlsx]], повтор по «Номер счёта».","tEn":"“rows” to [[Invoices.xlsx]], duplicates by “Invoice #”.","who":"code","ms":"0.02s"},{"vRu":"Посчитай","vEn":"Calculate","tRu":"таблицу «итоги» по «счета»: сумма «Сумма», сколько всего по каждому «Поставщик».","tEn":"table “summary” from “rows”: sum of “Amount”, count for each “Vendor”.","who":"code","ms":"0.01s"},{"vRu":"Сохрани","vEn":"Save","tRu":"«итоги» и «счета».","tEn":"“summary” and “rows”.","who":"code","ms":"0.01s"},{"vRu":"Отправь","vEn":"Send","tRu":"«итоги» в «Телеграм».","tEn":"“summary” to “Telegram”.","who":"gate","ms":"ждёт «Да»"}],"outRu":["✓ В Реестр счетов.xlsx добавлено 2 новых счёта (1 дубликат №142 пропущен, бэкап книги сохранён).","📊 ООО «Север»: 2 счёта на 184 500 ₽ — точная сумма кодом.","✋ Сообщение в Телеграм готово и ждёт вашей кнопки «Да, отправить»."],"outEn":["✓ Added 2 new invoices to Invoices.xlsx (1 duplicate #142 skipped, backup saved).","📊 North LLC: 2 invoices totaling $1,845 — exact sum by code.","✋ Telegram summary queued and waiting for your “Yes, send” click."]},{"id":"api-bus","tagRu":"⚡ Почта + API → Шина","tagEn":"⚡ Mail + API → Event Bus","roleRu":"Интеграции · Бэкофис · Шины","roleEn":"Integrations · Event Pipelines","hintRu":"Берёт письма клиентов об изменениях заказа, соединяет по номеру заказа с событиями из API и отправляет JSON-событие в RabbitMQ / Kafka.","hintEn":"Joins incoming order-change emails with live events from an HTTP API by order ID, filters active orders, and publishes to Kafka / RabbitMQ.","inRu":"IMAP «почта» + HTTP «API Заказов» → «Шина склада» (RabbitMQ / Kafka)","inEn":"IMAP “inbox” + HTTP “Orders API” → “Warehouse Bus” (RabbitMQ / Kafka)","steps":[{"vRu":"Достань","vEn":"Get","tRu":"новые письма из «почты» со словами «заказ» как «письма».","tEn":"new emails from “inbox” with words “order” as “emails”.","who":"code","ms":"0.2s"},{"vRu":"Повтори","vEn":"Repeat","tRu":"для каждого «письмо» из «письма» до шага 3.","tEn":"for each “email” in “emails” up to step 3.","who":"code","ms":"0.01s"},{"vRu":"Достань","vEn":"Extract","tRu":"«заявки» из «письмо»: номер заказа, сумма, новое условие.","tEn":"“requests” from “email”: order_id, amount, change.","who":"ai","ms":"0.9s"},{"vRu":"Достань","vEn":"Get","tRu":"новые события из «API Заказов» как «события».","tEn":"new events from “Orders API” as “events”.","who":"code","ms":"0.15s"},{"vRu":"Повтори","vEn":"Repeat","tRu":"для каждого «событие» из «события» до шага 6.","tEn":"for each “event” in “events” up to step 6.","who":"code","ms":"0.01s"},{"vRu":"Достань","vEn":"Extract","tRu":"«очередь» из «событие»: номер заказа, статус, склад.","tEn":"“queue” from “event”: order_id, status, warehouse.","who":"code","ms":"0.02s"},{"vRu":"Соедини","vEn":"Join","tRu":"«заявки» с «очередь» по «номер заказа» как «связка».","tEn":"“requests” with “queue” by “order_id” as “joined”.","who":"code","ms":"0.01s"},{"vRu":"Отбери","vEn":"Filter","tRu":"«готовые» из «связка»: «статус» не «отгружен».","tEn":"“ready” from “joined”: “status” is not “shipped”.","who":"code","ms":"0.01s"},{"vRu":"Сохрани","vEn":"Save","tRu":"«готовые».","tEn":"“ready”.","who":"code","ms":"0.01s"},{"vRu":"Отправь","vEn":"Send","tRu":"«готовые» в «Шина склада».","tEn":"“ready” to “Warehouse Bus”.","who":"gate","ms":"ждёт «Да»"}],"outRu":["🔗 Заказ #8841 соединён с API: склад «Подольск», статус «собирается» → перенос адреса доставки.","⏭ Заказ #8810 отфильтрован кодом (уже «отгружен»).","📦 Строгий JSON по схеме готов к отправке в очередь RabbitMQ / Kafka."],"outEn":["🔗 Order #8841 joined with API: Warehouse B, status “packing” → address update payload built.","⏭ Order #8810 filtered out by code (already “shipped”).","📦 Schema-validated JSON event staged for RabbitMQ / Kafka publish."]},{"id":"code-spec","tagRu":"💻 Разбор кода и API","tagEn":"💻 Code & API Spec","roleRu":"Разработчики · Системные аналитики","roleEn":"Developers · System Analysts","hintRu":"Берёт файлы кода (.ts, .py, .sql), режет по функциям, выписывает таблицу контрактов с дословной привязкой к коду и проверяет отсутствие галлюцинаций.","hintEn":"Reads source files (.ts, .py, .sql), splits by sections, extracts an endpoint/function contract table with verbatim code anchors, and self-verifies.","inRu":"Файлы billing.ts, orders.sql (1 400 строк кода)","inEn":"Files billing.ts, orders.sql (1,400 lines of code)","steps":[{"vRu":"Достань","vEn":"Get","tRu":"из материала: код как «исходники».","tEn":"from the input: code as “sources”.","who":"code","ms":"0.01s"},{"vRu":"Разбей","vEn":"Split","tRu":"«исходники» на разделы как «модули».","tEn":"“sources” into sections as “modules”.","who":"code","ms":"0.01s"},{"vRu":"Напиши","vEn":"Write","tRu":"таблицу «контракты» по «модулям»: каждый метод. Колонки: метод, вход, выход, где в коде (дословно).","tEn":"table “contracts” from “modules”: each method. Columns: method, input, output, anchor (exact quote).","who":"ai","ms":"1.6s"},{"vRu":"Напиши","vEn":"Write","tRu":"«описание» по «контрактам» и «исходникам»: устройство модуля и незакрытые краевые случаи.","tEn":"“spec” from “contracts” and “sources”: architecture & unhandled edge cases.","who":"ai","ms":"1.3s"},{"vRu":"Проверь","vEn":"Check","tRu":"«описание» по «исходникам»: нет выдуманных функций и полей. Если нет, вернись к «описание».","tEn":"“spec” against “sources”: no invented functions or fields. If no, go to “spec”.","who":"ai","ms":"0.8s"},{"vRu":"Сохрани","vEn":"Save","tRu":"«контракты» и «описание».","tEn":"“contracts” and “spec”.","who":"code","ms":"0.01s"}],"outRu":["📋 Таблица из 14 методов и SQL-запросов (каждый якорь в колонке «дословно» проверен кодом по исходнику!).","🔍 Найден нюанс: в chargeInvoice() нет обработки повторного webhook без ключа идемпотентности (строки 214–229)."],"outEn":["📋 Table of 14 methods & SQL queries (every verbatim code anchor verified against source lines!).","🔍 Edge case flagged: chargeInvoice() lacks idempotency check on duplicate webhook retries (lines 214–229)."]},{"id":"product-canvas","tagRu":"🧭 Канвас + слайды .pptx","tagEn":"🧭 Process Canvas + .pptx","roleRu":"Продакты · Операционные лиды","roleEn":"Product Managers · Ops Leads","hintRu":"Превращает сырой созвон с бизнесом в структурный канвас процесса (этапы, роли, входы/выходы, узкие места) и собирает готовый PowerPoint.","hintEn":"Turns a messy stakeholder call transcript into a process canvas table (stages, owners, inputs/outputs, bottlenecks) plus a native .pptx deck.","inRu":"Расшифровка созвона по онбордингу клиентов (45 мин)","inEn":"Client onboarding workshop transcript (45 min)","steps":[{"vRu":"Достань","vEn":"Get","tRu":"материал как «созвон».","tEn":"the input as “call”.","who":"code","ms":"0.01s"},{"vRu":"Напиши","vEn":"Write","tRu":"таблицу «канвас» по «созвону»: каждый шаг процесса. Колонки: этап, кто отвечает, вход, выход, узкое место.","tEn":"table “canvas” from “call”: each stage. Columns: stage, owner, input, output, bottleneck.","who":"ai","ms":"1.5s"},{"vRu":"Отметь","vEn":"Mark","tRu":"«канвас» как «приоритет»: блокер (один из: горит, терпит).","tEn":"“canvas” as “priority”: blocker (one of: urgent, later).","who":"hybrid","ms":"0.7s"},{"vRu":"Построй","vEn":"Build","tRu":"слайды «слайды» по «канвасу»: для защиты процесса, до 7 слайдов.","tEn":"slides “slides” from “canvas”: for stakeholder review, up to 7 slides.","who":"ai","ms":"1.4s"},{"vRu":"Построй","vEn":"Build","tRu":"«презентация» по «слайды».","tEn":"“deck” from “slides”.","who":"code","ms":"0.03s"},{"vRu":"Сохрани","vEn":"Save","tRu":"«канвас», «приоритет» и «презентация».","tEn":"“canvas”, “priority” and “deck”.","who":"code","ms":"0.01s"}],"outRu":["🗺 Канвас из 6 этапов: подсвечены 2 горящих узких места (ручная сверка реквизитов и ожидание визы юриста).","🎞 Готовый файл презентации .pptx на 7 слайдов сохранён рядом с заметкой."],"outEn":["🗺 6-stage process canvas: 2 urgent bottlenecks highlighted (manual ID entry & legal sign-off).","🎞 Native 7-slide PowerPoint (.pptx) file generated and saved in your vault."]},{"id":"tasks-plan","tagRu":"🧠 Саммари задач → План","tagEn":"🧠 Task Summary → Action Plan","roleRu":"Тимлиды · Инженеры · Менеджеры","roleEn":"Tech Leads · Managers · Makers","hintRu":"Берёт сухой список задач со встречи, сверяет каждую задачу с заметкой об устройстве вашего проекта и расписывает план и риски.","hintEn":"Splits a rough list of sprint tasks, looks up relevant constraints in your architecture note for each item, and writes a concrete execution plan.","inRu":"Саммари из 5 задач на неделю + заметка [[Устройство системы]]","inEn":"5 rough sprint bullet items + note [[System Architecture]]","steps":[{"vRu":"Достань","vEn":"Get","tRu":"материал как «саммари».","tEn":"the input as “summary”.","who":"code","ms":"0.01s"},{"vRu":"Достань","vEn":"Get","tRu":"[[Устройство системы]] как «контекст».","tEn":"[[System Architecture]] as “context”.","who":"code","ms":"0.01s"},{"vRu":"Разбей","vEn":"Split","tRu":"«саммари» на строки как «задачи».","tEn":"“summary” into lines as “tasks”.","who":"code","ms":"0.01s"},{"vRu":"Повтори","vEn":"Repeat","tRu":"для каждого «задача» из «задачи» до шага 6.","tEn":"for each “task” in “tasks” up to step 6.","who":"code","ms":"0.01s"},{"vRu":"Найди","vEn":"Find","tRu":"«опора» по «контексту» для «задача»: что уже есть и какие ограничения.","tEn":"“grounding” in “context” for “task”: existing modules & constraints.","who":"hybrid","ms":"0.6s"},{"vRu":"Напиши","vEn":"Write","tRu":"«план» по «задача» и «опора»: шаги выполнения, что проверить и где риск.","tEn":"“plan” from “task” and “grounding”: steps, checks & risks.","who":"ai","ms":"1.1s"},{"vRu":"Сохрани","vEn":"Save","tRu":"«план».","tEn":"“plan”.","who":"code","ms":"0.01s"}],"outRu":["✓ По каждой из 5 задач собран отдельный план с привязкой к вашим реальным файлам и ограничениям из [[Устройство системы]].","✓ Ни одна задача из списка не потерялась по дороге (цикл Повтори ведёт код)."],"outEn":["✓ Each of the 5 tasks expanded into a grounded plan referencing actual modules from [[System Architecture]].","✓ Zero dropped items — code drives the per-task loop."]}];
+  let lang = "ru";
+  let curCase = 0;
+  let timer = null;
+
+  const BUILD_SRC = [
+    { ru: "Новые письма с файлами", en: "New emails with files", list: true, sRu: ["Достань", "новые письма с файлами из «почты» как «вход»."], sEn: ["Get", "new emails with files from “inbox” as “input”."] },
+    { ru: "Файлы из папки «Договоры»", en: "Files from “Contracts” folder", list: true, sRu: ["Достань", "новые файлы из папки «Договоры» как «вход»."], sEn: ["Get", "new files from the folder “Contracts” as “input”."] },
+    { ru: "События из API / очереди", en: "Events from API / Queue", list: true, sRu: ["Достань", "новые события из «API Заказов» как «вход»."], sEn: ["Get", "new events from “Orders API” as “input”."] },
+    { ru: "Код или расшифровка созвона", en: "Source code or call transcript", list: false, sRu: ["Достань", "материал как «вход»."], sEn: ["Get", "the input as “input”."] },
+  ];
+  const BUILD_ACT = [
+    {
+      ru: "Достать поля и сверить с нормой",
+      en: "Extract fields & check policy",
+      aRu: [["Повтори", "для каждого «док» из «вход» до шага 4."], ["Достань", "«поля» из «док»: номер, контрагент, ИНН, сумма, срок."], ["Сверь", "«поля» с [[Норма]] и получи «итог»."]],
+      aRuSingle: [["Достань", "«поля» из «вход»: номер, контрагент, ИНН, сумма, срок."], ["Сверь", "«поля» с [[Норма]] и получи «итог»."]],
+      aEn: [["Repeat", "for each “doc” in “input” up to step 4."], ["Extract", "“fields” from “doc”: number, party, tax_id, amount, due."], ["Verify", "“fields” against [[Policy]] to get “result”."]],
+      aEnSingle: [["Extract", "“fields” from “input”: number, party, tax_id, amount, due."], ["Verify", "“fields” against [[Policy]] to get “result”."]],
+    },
+    { ru: "Собрать таблицу и посчитать сумму", en: "Build table & calculate totals", aRu: [["Напиши", "таблицу «итог» по «вход»: каждая запись. Колонки: кто, что, сумма (число)."], ["Посчитай", "«всего» по «итог»: сумму «сумма»."]], aEn: [["Write", "table “result” from “input”: each item. Columns: who, item, amount (number)."], ["Calculate", "“total” from “result”: sum of “amount”."]] },
+    { ru: "Разбить на задачи и расписать план", en: "Split tasks & write grounded plan", aRu: [["Разбей", "«вход» на строки как «части»."], ["Напиши", "«итог» по каждому из «части»: шаги выполнения и что проверить."]], aEn: [["Split", "“input” into lines as “parts”."], ["Write", "“result” from each of “parts”: action steps and edge cases."]] },
+  ];
+  const BUILD_DST = [
+    { ru: "Сохранить в заметку Obsidian", en: "Save to Obsidian note", dRu: [["Сохрани", "«итог»."]], dEn: [["Save", "“result”."]] },
+    { ru: "Сохранить и отправить в Телеграм", en: "Save & send to Telegram", dRu: [["Сохрани", "«итог»."], ["Отправь", "«итог» в «Телеграм»."]], dEn: [["Save", "“result”."], ["Send", "“result” to “Telegram”."]] },
+    { ru: "Отправить событием в Шину / API", en: "Publish event to Bus / API", dRu: [["Сохрани", "«итог»."], ["Отправь", "«итог» в «Шина событий»."]], dEn: [["Save", "“result”."], ["Send", "“result” to “Event Bus”."]] },
+  ];
+  let bState = [0, 0, 0];
+
+  function whoLabel(w, ms) {
+    if (lang === "ru") return w === "code" ? "код · " + ms : w === "gate" ? "после «Да»" : w === "hybrid" ? "да/нет + код · " + ms : "модель · " + ms;
+    return w === "code" ? "code · " + ms : w === "gate" ? "after “Yes”" : w === "hybrid" ? "yes/no + code · " + ms : "6GB model · " + ms;
+  }
+
+  function renderCases() {
+    const chips = document.getElementById("case-chips");
+    chips.innerHTML = CASES.map((c, i) =>
+      '<button class="chip ' + (i === curCase ? 'active' : '') + '" onclick="selectCase(' + i + ')">' + (lang === "ru" ? c.tagRu : c.tagEn) + '</button>'
+    ).join("");
+    const c = CASES[curCase];
+    document.getElementById("c-role").textContent = lang === "ru" ? c.roleRu : c.roleEn;
+    document.getElementById("c-hint").textContent = lang === "ru" ? c.hintRu : c.hintEn;
+    document.getElementById("c-in").innerHTML = '<strong style="font-size:12px;color:var(--muted);display:block;margin-bottom:2px">' + (lang === "ru" ? "ВХОД" : "INPUT") + '</strong>' + (lang === "ru" ? c.inRu : c.inEn);
+
+    document.getElementById("c-steps").innerHTML = c.steps.map((s, idx) => {
+      const cls = s.who === "ai" || s.who === "hybrid" ? "ai" : s.who === "gate" ? "gate" : "";
+      return '<div class="s-row" id="srow-' + idx + '">' +
+        '<span class="s-num">' + (idx + 1) + '</span>' +
+        '<span class="v-tag ' + cls + '">' + (lang === "ru" ? s.vRu : s.vEn) + '</span>' +
+        '<span class="s-txt">' + (lang === "ru" ? s.tRu : s.tEn) + '</span>' +
+        '<span class="s-who">' + whoLabel(s.who, s.ms) + '</span>' +
+      '</div>';
+    }).join("");
+
+    const outs = lang === "ru" ? c.outRu : c.outEn;
+    document.getElementById("c-out").innerHTML = outs.map((o, idx) =>
+      '<div class="out-item" id="out-' + idx + '">' + o + '</div>'
+    ).join("");
+  }
+
+  function selectCase(i) {
+    clearInterval(timer);
+    curCase = i;
+    renderCases();
+    track("switch_case", { case: CASES[i].id });
+  }
+
+  function playCase() {
+    clearInterval(timer);
+    const c = CASES[curCase];
+    const rows = c.steps.map((_, i) => document.getElementById("srow-" + i));
+    const outs = (lang === "ru" ? c.outRu : c.outEn).map((_, i) => document.getElementById("out-" + i));
+    rows.forEach((r) => r && r.classList.remove("running"));
+    outs.forEach((o) => o && (o.style.opacity = "0.25"));
+    let i = 0;
+    timer = setInterval(() => {
+      rows.forEach((r, k) => r && r.classList.toggle("running", k === i));
+      if (i >= rows.length) {
+        clearInterval(timer);
+        outs.forEach((o) => o && (o.style.opacity = "1"));
+        return;
+      }
+      i++;
+    }, 260);
+    track("run_demo", { case: c.id });
+  }
+
+  function copyCase() {
+    const c = CASES[curCase];
+    const lines = c.steps.map((s, i) => (i + 1) + ". " + (lang === "ru" ? s.vRu + " " + s.tRu : s.vEn + " " + s.tEn)).join("\n");
+    navigator.clipboard?.writeText(lines);
+    const btn = document.getElementById("copy-case-btn");
+    btn.textContent = lang === "ru" ? "Скопировано ✓" : "Copied ✓";
+    setTimeout(() => (btn.textContent = lang === "ru" ? "Копировать" : "Copy"), 1500);
+    track("copy_steps", { case: c.id });
+  }
+
+  function renderBuilder() {
+    const drawCol = (id, list, slot) => {
+      document.getElementById(id).innerHTML = list.map((x, i) =>
+        '<button class="b-opt ' + (bState[slot] === i ? 'active' : '') + '" onclick="pickBuild(' + slot + ',' + i + ')">' + (lang === "ru" ? x.ru : x.en) + '</button>'
+      ).join("");
+    };
+    drawCol("b-src", BUILD_SRC, 0);
+    drawCol("b-act", BUILD_ACT, 1);
+    drawCol("b-dst", BUILD_DST, 2);
+
+    const srcObj = BUILD_SRC[bState[0]];
+    const actObj = BUILD_ACT[bState[1]];
+    const s0 = lang === "ru" ? [srcObj.sRu] : [srcObj.sEn];
+    const s1 = lang === "ru" ? (!srcObj.list && actObj.aRuSingle ? actObj.aRuSingle : actObj.aRu) : (!srcObj.list && actObj.aEnSingle ? actObj.aEnSingle : actObj.aEn);
+    const s2 = lang === "ru" ? BUILD_DST[bState[2]].dRu : BUILD_DST[bState[2]].dEn;
+    const all = [...s0, ...s1, ...s2];
+    document.getElementById("b-preview").innerHTML = all.map(([v, t], i) =>
+      '<div class="s-row"><span class="s-num">' + (i + 1) + '</span><span class="v-tag">' + v + '</span><span class="s-txt">' + t + '</span><span></span></div>'
+    ).join("");
+  }
+
+  function pickBuild(slot, idx) {
+    bState[slot] = idx;
+    renderBuilder();
+    track("builder_pick", { slot, idx });
+  }
+
+  function copyBuilt() {
+    const rows = [...document.querySelectorAll("#b-preview .s-row")].map((r, i) =>
+      (i + 1) + ". " + r.querySelector(".v-tag").textContent + " " + r.querySelector(".s-txt").textContent
+    ).join("\n");
+    navigator.clipboard?.writeText(rows);
+    const btn = document.getElementById("copy-build-btn");
+    btn.textContent = lang === "ru" ? "Скопировано ✓" : "Copied ✓";
+    setTimeout(() => (btn.textContent = lang === "ru" ? "Копировать" : "Copy"), 1500);
+    track("copy_built");
+  }
+
+  function setMode(m) {
+    document.getElementById("pane-cases").style.display = m === "cases" ? "block" : "none";
+    document.getElementById("pane-build").style.display = m === "build" ? "block" : "none";
+    document.getElementById("tab-cases").classList.toggle("active", m === "cases");
+    document.getElementById("tab-build").classList.toggle("active", m === "build");
+  }
+
+  function setLang(l) {
+    lang = l;
+    document.documentElement.setAttribute("data-lang", l);
+    document.documentElement.setAttribute("lang", l);
+    document.querySelectorAll("[data-lang-btn]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-lang-btn") === l));
+    renderCases();
+    renderBuilder();
+    try { localStorage.setItem("ps-lang", l); } catch {}
+    const u = new URL(location.href);
+    u.searchParams.set("lang", l);
+    history.replaceState({}, "", u);
+  }
+
+  function copyWallet(addr, net, el) {
+    navigator.clipboard?.writeText(addr);
+    const c = el.querySelector(".w-copy");
+    const old = c.innerHTML;
+    c.textContent = lang === "ru" ? "Скопировано ✓" : "Copied ✓";
+    setTimeout(() => (c.innerHTML = old), 1600);
+    track("copy_crypto", { net });
+  }
+
+  function zoom(src) {
+    document.getElementById("lightbox-img").src = src;
+    document.getElementById("lightbox").style.display = "grid";
+  }
+
+  (function init() {
+    const q = new URLSearchParams(location.search).get("lang");
+    let saved = null;
+    try { saved = localStorage.getItem("ps-lang"); } catch {}
+    const start = q === "en" || q === "ru" ? q : saved || "ru";
+    lang = start;
+    document.documentElement.setAttribute("data-lang", start);
+    document.documentElement.setAttribute("lang", start);
+    document.querySelectorAll("[data-lang-btn]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-lang-btn") === start));
+    renderCases();
+    renderBuilder();
+  })();
+</script>
+</body>
+</html>
