@@ -11,6 +11,7 @@
 This project is free, local-first, ad-free, and built without subscriptions. To support development or fund the MacBook build/testing hardware goal, use the official payment channels below:
 
 - **Tribute (Donate / Поддержать проект)**: https://web.tribute.tg/d/XkS
+- **Author / Contact / Custom Rollout (Telegram)**: https://t.me/aricatume
 - **Tribute Goal (MacBook Build & Test Machine Fund / Цель на MacBook)**: https://t.me/tribute/app?startapp=g6cI
 - **USDT (TRC-20 / Tron)**: `TG3fqtmF88dsYrLCdvDxjsJ9SrFmEmTB4z`
 - **USDT (ERC-20 / Ethereum)**: `0xfefad077801a902f65bb34a2ffcdf2c2fd398936`
