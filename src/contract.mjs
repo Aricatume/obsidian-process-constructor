@@ -1,6 +1,8 @@
 // Контракт: какие поля в ответе и какого они вида. Живёт таблицей в спеке процесса.
 // Код знает только виды полей. Что это за поля и о чём они, он не знает.
 
+import { CHECKS, rub } from "./checks.mjs";
+
 export const KINDS = {
   текст: "свободный текст",
   дословно: "кусок из документа, слово в слово",
@@ -8,7 +10,18 @@ export const KINDS = {
   "несколько из": "всё, что подходит, из готового списка",
   число: "число",
   дата: "дата вида 31.12.2026",
+  ...Object.fromEntries(Object.entries(CHECKS).map(([id, k]) => [id, k.say])),
 };
+const digitsOf = (s) => String(s).replace(/\D/g, "");
+// Номер обязан стоять в материале: иначе после отказа модель подберёт цифру, при которой он сойдётся.
+function codeWhy(c, f, r, source) {
+  const v = r[f.name];
+  const needs = CHECKS[f.kind].needs && c.fields.find((x) => x.kind === CHECKS[f.kind].needs);
+  const res = CHECKS[f.kind].check(v, needs ? r[needs.name] : undefined);
+  if (!res.ok) return res.why;
+  const d = digitsOf(f.kind === "деньги" ? v.replace(/[.,]\d{2}(?!\d).*$/s, "") : v).slice(f.kind === "телефон" ? 1 : 0);
+  return source === undefined || digitsOf(source).includes(d) ? null : "таких цифр в материале нет";
+}
 export const ROLES = { "": "не сверять", сверять: "сверять с примером", ключ: "узнавать запись по этому полю" };
 
 const TABLE = ["Поля ответа"];
@@ -59,7 +72,7 @@ export function toSchema({ fields, many, most = 12 }) {
     additionalProperties: false,
     required: fields.map((f) => f.name),
     properties: Object.fromEntries(
-      fields.map((f) => [f.name, f.kind === "несколько из" ? { type: "array", minItems: f.empty ? 0 : 1, maxItems: f.options.length, items: { type: "string", enum: f.options } } : f.kind === "один из" ? { type: "string", enum: [...f.options, ...(f.empty ? [""] : [])] } : f.kind === "номера" && f.one ? { type: "string", enum: [...f.ids.map(String), ...(f.empty ? [""] : [])] } : most > 12 && f.kind === "число" ? (f.empty ? { anyOf: [{ type: "number" }, { type: "null" }] } : { type: "number" }) : { type: "string", maxLength: f.max ?? (most > 12 ? 200 : 3000) }]),
+      fields.map((f) => [f.name, f.kind === "несколько из" ? { type: "array", minItems: f.empty ? 0 : 1, maxItems: f.options.length, items: { type: "string", enum: f.options } } : f.kind === "один из" ? { type: "string", enum: [...f.options, ...(f.empty ? [""] : [])] } : f.kind === "номера" && f.one ? { type: "string", enum: [...f.ids.map(String), ...(f.empty ? [""] : [])] } : f.kind === "число" ? (f.empty ? { anyOf: [{ type: "number" }, { type: "null" }] } : { type: "number" }) : { type: "string", maxLength: f.max ?? (most > 12 ? 200 : 3000) }]),
     ),
   };
   const key = fields.find((f) => f.role === "ключ" && f.kind === "один из");
@@ -67,10 +80,11 @@ export function toSchema({ fields, many, most = 12 }) {
 }
 
 export function shape({ fields, many, most = 12 }) {
-  const about = (f) => ({ текст: "текст", дословно: "точная копия места из материала", "один из": f.options.join(" | "), "несколько из": `список всего, что подходит: ${f.options.join(" | ")}`, число: "число", дата: "ДД.ММ.ГГГГ", номера: f.one ? "один номер" : "номера через запятую" })[f.kind] + (f.about ? `: ${f.about}` : "") + (f.max ? `, до ${f.max} знаков` : "") + (f.empty ? ", или пусто" : "");
+  const about = (f) => (({ текст: "текст", дословно: "точная копия места из материала", "один из": f.options.join(" | "), "несколько из": `список всего, что подходит: ${f.options.join(" | ")}`, число: "число", дата: "ДД.ММ.ГГГГ", номера: f.one ? "один номер" : "номера через запятую", деньги: "сумма, как в материале" })[f.kind] ?? CHECKS[f.kind]?.say) + (f.about ? `: ${f.about}` : "") + (f.max && !(f.kind in CHECKS) ? `, до ${f.max} знаков` : "") + (f.empty ? ", или пусто" : "");
   const one = Object.fromEntries(fields.map((f) => [f.name, about(f)]));
   const text = JSON.stringify(many ? { записи: [one, one] } : one);
-  return most > 12 ? text.replace(/"число((?:[^"\\]|\\.)*?)(, или пусто)?"/g, (_, more, empty) => `число${more}${empty ? " или null" : ""}`) : text;
+  // Число без кавычек и в схеме, и в подсказке: иначе 9B открывает кавычку и теряет само число
+  return text.replace(/:"число((?:[^"\\]|\\.)*?)(, или пусто)?"/g, (_, more, empty) => `:число${more}${empty ? " или null" : ""}`);
 }
 
 export const records = (c, answer) => (c.many ? answer.записи : [answer]);
@@ -88,6 +102,10 @@ export function tidyValue(f, v, source) {
   if (v === null) return "";
   if (typeof v !== "string") return v;
   const t = v.trim();
+  if (f.kind in CHECKS && t) {
+    const res = CHECKS[f.kind].check(t);
+    return res.ok ? (f.kind === "деньги" ? rub(res.value).replace(/\s*руб\.?$/, "") : res.value) : t;
+  }
   if (f.kind === "число") {
     const all = t.match(/-?\d+(?:[ \u00a0]\d{3})*(?:[.,]\d+)?/g) ?? [];
     return all.length === 1 ? all[0] : t;
@@ -158,6 +176,10 @@ export function check(c, answer, source) {
       else if (f.kind === "номера" && v.split(",").some((n) => !f.ids.includes(Number(n)))) say(f.name, `бывают только номера от ${f.ids[0]} до ${f.ids.at(-1)}`);
       else if (f.kind === "номера" && f.one && v.includes(",")) say(f.name, "нужен один номер");
       else if (f.kind === "дата" && !isDate(v.trim())) say(f.name, "это не дата вида 31.12.2026");
+      else if (f.kind in CHECKS) {
+        const why = codeWhy(c, f, r, source);
+        if (why) say(f.name, why);
+      }
     }
   });
   if (bad.length) return bad;

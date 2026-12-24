@@ -62,6 +62,20 @@ export const List = (Base) => class extends Base {
   }
 
   // Готовые процессы: ставятся целой папкой, дальше это обычный свой процесс.
+  // Готовый процесс лежит в базе. Удалили его оттуда, значит кладём заново к своим.
+  async openReady(name, b) {
+    const at = (dir) => this.app.vault.getFolderByPath(this.plugin.dir(dir))?.children.find((f) => nfc(f.name) === name)?.path;
+    const old = at(KIT.process) ?? at(Kits.BASE);
+    if (old) return this.go("run", old);
+    if (b) b.disabled = true;
+    try {
+      this.go("run", await this.plugin.createFiles(name, (folder) => readyFiles(name, folder)));
+    } catch (e) {
+      new Notice(`Не получилось поставить процесс: ${e.message}`);
+      if (b) b.disabled = false;
+    }
+  }
+
   drawReady(el, few = 0) {
     const { vault } = this.app;
     const at = (dir, name) => vault.getFolderByPath(this.plugin.dir(dir))?.children.find((f) => nfc(f.name) === name)?.path;
@@ -81,16 +95,7 @@ export const List = (Base) => class extends Base {
       const t = b.createDiv();
       t.createDiv({ cls: "pc-group-name", text: name });
       t.createDiv({ cls: "pc-group-about", text: about });
-      b.onclick = async () => {
-        if (at(Kits.BASE, name)) return this.go("run", at(Kits.BASE, name));
-        b.disabled = true;
-        try {
-          this.go("run", await this.plugin.createFiles(name, (folder) => readyFiles(name, folder)));
-        } catch (e) {
-          new Notice(`Не получилось поставить процесс: ${e.message}`);
-          b.disabled = false;
-        }
-      };
+      b.onclick = () => this.openReady(name, b);
     });
   }
 };

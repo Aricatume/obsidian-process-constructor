@@ -69,21 +69,21 @@ export const split = (a) => {
 export const addr = (r, c) => colName(c) + r;
 
 // ---------- чтение ----------
-const unesc = (s) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, h, d, w) => (h ? String.fromCodePoint(parseInt(h, 16)) : d ? String.fromCodePoint(Number(d)) : ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[w] ?? all));
+export const unesc = (s) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, h, d, w) => (h ? String.fromCodePoint(parseInt(h, 16)) : d ? String.fromCodePoint(Number(d)) : ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[w] ?? all));
 export const esc = (s) => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], unesc(m[2] ?? m[3])]));
-const tags = (xml, name) => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${name}>)`, "g"))].map((m) => ({ ...attrs(m[1] ?? ""), body: m[2] ?? "" }));
+export const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], unesc(m[2] ?? m[3])]));
+export const tags = (xml, name) => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${name}>)`, "g"))].map((m) => ({ ...attrs(m[1] ?? ""), body: m[2] ?? "" }));
 const textOf = (xml) => tags(xml.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, ""), "t").map((t) => unesc(t.body)).join("");
-const CELL = /<((?:\w+:)?)c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/\1c>)/g;
+export const CELL = /<((?:\w+:)?)c(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/\1c>)/g;
 
 const BUILTIN = { 0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00", 14: "dd.mm.yyyy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "dd.mm.yyyy h:mm", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mm:ss.0", 49: "@" };
-const resolve = (base, to) => {
+export const resolve = (base, to) => {
   if (to.startsWith("/")) return to.slice(1);
   const out = base.split("/").slice(0, -1);
   for (const p of to.split("/")) p === ".." ? out.pop() : p !== "." && out.push(p);
   return out.join("/");
 };
-const relsOf = (path) => path.replace(/([^/]+)$/, "_rels/$1.rels");
+export const relsOf = (path) => path.replace(/([^/]+)$/, "_rels/$1.rels");
 
 export async function readBook(bytes) {
   const files = await unzip(bytes);
@@ -110,11 +110,12 @@ export async function readBook(bytes) {
     const id = Object.entries(s).find(([k]) => /(^|:)id$/.test(k) && k !== "id")?.[1];
     const path = links.find((r) => r.id === id)?.to;
     if (!path || !/worksheets\//.test(path)) {
-      book.sheets.push({ name: s.name, path: null, cells: new Map(), merges: [], hidden: true });
+      book.sheets.push({ name: s.name, path: null, cells: new Map(), blanks: new Map(), merges: [], hidden: true });
       continue;
     }
     const xml = get(path);
     const cells = new Map();
+    const blanks = new Map(); // пустые, но оформленные ячейки: в бланках это поля для ввода
     const shared = new Map();
     let row = 0;
     let col = 0;
@@ -130,7 +131,7 @@ export async function readBook(bytes) {
         let v = null;
         if (a.t === "inlineStr") v = textOf(m[3] ?? "");
         else if (raw !== undefined && !(raw === "" && a.t !== "str")) v = a.t === "s" ? strings[Number(raw)] ?? "" : a.t === "str" ? unesc(raw) : a.t === "b" ? raw === "1" : a.t === "e" ? { err: unesc(raw) } : a.t === "d" ? raw : Number(raw);
-        const cell = { v, fmt: formats[Number(a.s ?? 0)] ?? "General" };
+        const cell = { v, fmt: formats[Number(a.s ?? 0)] ?? "General", s: Number(a.s ?? 0) };
         if (f) {
           cell.f = unesc(f.body);
           if (f.t === "shared") {
@@ -144,6 +145,7 @@ export async function readBook(bytes) {
           if (f.t === "dataTable") cell.odd = "таблица данных «что если»";
         }
         if (cell.v !== null || f) cells.set(addr(row, col), cell);
+        else blanks.set(addr(row, col), cell);
       }
     }
     // Ячейки, которые занимает формула массива: их значение задаёт первая из них
@@ -156,7 +158,7 @@ export async function readBook(bytes) {
       const cell = cells.get(c.ref);
       if (cell) cell.note = textOf(c.body).trim();
     }
-    book.sheets.push({ name: s.name, path, cells, hidden: !!s.state && s.state !== "visible", merges: tags(xml, "mergeCell").map((m) => m.ref.split(":").map(split)).filter((m) => m.length === 2) });
+    book.sheets.push({ name: s.name, path, cells, blanks, hidden: !!s.state && s.state !== "visible", merges: tags(xml, "mergeCell").map((m) => m.ref.split(":").map(split)).filter((m) => m.length === 2) });
   }
   for (const n of tags(wb, "definedName")) if (!n.name.startsWith("_xlnm.")) book.names.set(n.name.toLowerCase(), unesc(n.body));
   return book;
@@ -166,39 +168,88 @@ export async function readBook(bytes) {
 const numText = (n) => String(Object.is(n, -0) ? 0 : n);
 const typed = (v) => (v === null ? [null, ""] : typeof v === "number" ? [null, numText(v)] : typeof v === "boolean" ? ["b", v ? "1" : "0"] : v.err ? ["e", esc(v.err)] : ["str", esc(v)]);
 
+// Значение для записи: просто значение или { v, f, s }, где f формула, s номер стиля
+const whole = (x) => (x !== null && typeof x === "object" && !x.err ? x : { v: x });
+function cellXml(p, a, ca, kids, x) {
+  const { v = null, f: text, s } = whole(x);
+  const [t, body] = typed(v);
+  const f = text !== undefined ? `<${p}f>${esc(text)}</${p}f>` : kids.match(/<(?:\w+:)?f\b(?:[^>]*?\/>|[\s\S]*?<\/(?:\w+:)?f>)/)?.[0] ?? "";
+  let rest = ca.replace(/\s+t\s*=\s*("[^"]*"|'[^']*')/, "");
+  if (s !== undefined) rest = `${rest.replace(/\s+s\s*=\s*("[^"]*"|'[^']*')/, "")}${s ? ` s="${s}"` : ""}`;
+  if (!/\sr\s*=/.test(rest)) rest = ` r="${a}"${rest}`;
+  const inline = t === "str" && !f;
+  return `<${p}c${rest}${t && !inline ? ` t="${t}"` : ""}${inline ? ' t="inlineStr"' : ""}>${f}${inline ? `<${p}is><${p}t xml:space="preserve">${body}</${p}t></${p}is>` : body === "" && t === null ? "" : `<${p}v>${body}</${p}v>`}</${p}c>`;
+}
+
+// Ставит значения в лист. Ячейки или строки, которой в файле ещё нет, создаёт на своём месте, со стилем строки или столбца.
+// rows: номер строки -> атрибуты для новых строк
+export function putCells(xml, map, rows = new Map()) {
+  const todo = new Map(); // строка -> Map(столбец -> [адрес, значение])
+  for (const [a, x] of map) {
+    const [r, c] = split(a);
+    if (!todo.has(r)) todo.set(r, new Map());
+    todo.get(r).set(c, [a, x]);
+  }
+  const cols = tags(tags(xml, "cols")[0]?.body ?? "", "col").map((c) => [Number(c.min), Number(c.max), Number(c.style ?? 0)]);
+  const make = (p, c, [a, x], own) => {
+    const s = own ?? cols.find(([from, to]) => c >= from && c <= to)?.[2];
+    const { v = null, f, s: mine } = whole(x);
+    return v === null && f === undefined && mine === undefined ? "" : cellXml(p, a, s ? ` s="${s}"` : "", "", x);
+  };
+  const fresh = (p, r) => {
+    const own = rows.get(r) ?? "";
+    const line = [...todo.get(r)].sort(([a], [b]) => a - b).map(([c, x]) => make(p, c, x, attrs(own).s)).join("");
+    todo.delete(r);
+    return line || own ? `<${p}row r="${r}"${own}>${line}</${p}row>` : "";
+  };
+  const before = (p, r) => [...todo.keys()].filter((x) => x < r).sort((a, b) => a - b).map((x) => fresh(p, x)).join("");
+  let row = 0;
+  let last = "";
+  const data = (sheet) => sheet.replace(/<((?:\w+:)?)row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, (all, p, a = "", inner = "") => {
+    last = p;
+    const own = attrs(a);
+    row = own.r ? Number(own.r) : row + 1;
+    const lead = before(p, row);
+    const mine = todo.get(row);
+    if (!mine) return lead + all;
+    let col = 0;
+    let body = inner.replace(CELL, (cell, q, ca = "", kids = "") => {
+      const at = attrs(ca).r;
+      col = at ? split(at)[1] : col + 1;
+      const early = [...mine].filter(([c]) => c < col).sort(([x], [y]) => x - y).map(([c, x]) => (mine.delete(c), make(q, c, x, own.s))).join("");
+      if (!mine.has(col)) return early + cell;
+      const [adr, x] = mine.get(col);
+      mine.delete(col);
+      return early + cellXml(q, adr, ca, kids, x);
+    });
+    body += [...mine].sort(([x], [y]) => x - y).map(([c, x]) => make(p, c, x, own.s)).join("");
+    todo.delete(row);
+    return `${lead}<${p}row${a.replace(/\s+spans\s*=\s*"[^"]*"/, "")}>${body}</${p}row>`;
+  });
+  return xml.replace(/<((?:\w+:)?)sheetData(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?sheetData>)/, (_, p, a = "", inner = "") => {
+    const body = data(inner);
+    return `<${p}sheetData${a}>${body}${before(last || p, Infinity)}</${p}sheetData>`;
+  });
+}
+
+// Excel пересчитает книгу при открытии. Если строки про расчёт в файле нет, она ставится на положенное место.
+export function recalcOnOpen(wb) {
+  if (/<(?:\w+:)?calcPr\b/.test(wb)) return wb.replace(/<((?:\w+:)?)calcPr\b([^>]*?)(\/?)>/, (_, p, a, end) => `<${p}calcPr${a.replace(/\s+fullCalcOnLoad\s*=\s*"[^"]*"/, "")} fullCalcOnLoad="1"${end}>`);
+  for (const t of ["definedNames", "externalReferences", "functionGroups", "sheets"]) {
+    const m = wb.match(new RegExp(`</((?:\\w+:)?)${t}>`));
+    if (m) return wb.replace(m[0], `${m[0]}<${m[1]}calcPr calcId="0" fullCalcOnLoad="1"/>`);
+  }
+  return wb;
+}
+
 // changed: имя листа -> Map(адрес -> новое значение). Формулы не трогаются, меняется их последний результат.
 export async function patchBook(book, changed, extra = []) {
   const files = new Map(book.files);
   for (const [name, map] of changed) {
-    const sheet = book.sheets.find((s) => s.name === name);
-    let row = 0;
-    let col = 0;
-    const left = new Set(map.keys());
-    const xml = dec.decode(files.get(sheet.path)).replace(/<(?:\w+:)?row(\s[^>]*?)?(\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, (whole, a, _, inner) => {
-      const own = attrs(a ?? "").r;
-      row = own ? Number(own) : row + 1;
-      col = 0;
-      if (!inner) return whole;
-      const body = inner.replace(CELL, (cell, p, ca = "", kids = "") => {
-        const at = attrs(ca).r;
-        col = at ? split(at)[1] : col + 1;
-        const key = addr(row, col);
-        if (!map.has(key)) return cell;
-        left.delete(key);
-        const [t, v] = typed(map.get(key));
-        const f = kids.match(/<(?:\w+:)?f\b(?:[^>]*?\/>|[\s\S]*?<\/(?:\w+:)?f>)/)?.[0] ?? "";
-        const rest = ca.replace(/\s+t\s*=\s*("[^"]*"|'[^']*')/, "");
-        return `<${p}c${rest}${t && !(t === "str" && !f) ? ` t="${t}"` : ""}${t === "str" && !f ? ' t="inlineStr"' : ""}>${f}${t === "str" && !f ? `<${p}is><${p}t xml:space="preserve">${v}</${p}t></${p}is>` : v === "" && t === null ? "" : `<${p}v>${v}</${p}v>`}</${p}c>`;
-      });
-      return whole.replace(inner, () => body);
-    });
-    if (left.size) throw new Error(`Не нашёл в файле ячейки: ${[...left].join(", ")}`);
-    files.set(sheet.path, enc.encode(xml));
+    const { path } = book.sheets.find((s) => s.name === name);
+    files.set(path, enc.encode(putCells(dec.decode(files.get(path)), map)));
   }
-  let wb = dec.decode(files.get(book.main));
-  // Excel сам пересчитает книгу при открытии
-  wb = /<(?:\w+:)?calcPr\b/.test(wb) ? wb.replace(/<((?:\w+:)?)calcPr\b([^>]*?)(\/?)>/, (_, p, a, end) => `<${p}calcPr${a.replace(/\s+fullCalcOnLoad\s*=\s*"[^"]*"/, "")} fullCalcOnLoad="1"${end}>`) : wb;
-  files.set(book.main, enc.encode(wb));
+  files.set(book.main, enc.encode(recalcOnOpen(dec.decode(files.get(book.main)))));
   for (const s of extra) addSheet(files, book, s);
   return zip(files);
 }

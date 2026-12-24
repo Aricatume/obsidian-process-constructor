@@ -5,6 +5,7 @@ import * as C from "../../contract.mjs";
 import * as K from "../../core.mjs";
 import * as F from "../../fields.mjs";
 import * as Kits from "../../kits.mjs";
+import { OFFICE } from "../../office.mjs";
 import * as L from "../../library.mjs";
 import * as R from "../../run.mjs";
 
@@ -16,7 +17,7 @@ export const Runs = (Base) => class extends Base {
     const begun = Date.now();
     const started = window.moment().format("YYYY-MM-DD HH-mm");
     const tick = () => this.listeners.forEach((f) => f());
-    const run = (this.run = { proc, mode, limit, active: true, stop: false, rows: [], states: [], done: 0, total: 0, begun, started, model: conn.model, repeats: mode === "examples" ? proc.repeats : 1, problem: null, file: null });
+    const run = (this.run = { proc, mode, limit, docs, active: true, stop: false, rows: [], states: [], done: 0, total: 0, begun, started, model: conn.model, repeats: mode === "examples" ? proc.repeats : 1, problem: null, file: null });
     const call = (seed, cell) => async (p, job) => {
       const res = await withTimeout(R.once(requestUrl, conn, p, job, seed), 600_000);
       if (cell) Object.assign(cell, { tokens: Math.max(cell.tokens, res.tokens), tries: Math.max(cell.tries, res.tries) });
@@ -34,7 +35,21 @@ export const Runs = (Base) => class extends Base {
       for (const p of K.everyone(proc)) {
         if (p.text) {
           p.text.files = new Map();
-          for (const [link, f] of p.text.notes) p.text.files.set(link, C.body(await this.readDoc(f)));
+          p.text.blobs = new Map();
+          for (const [link, f] of p.text.notes) {
+            // Бланк и реестр нужны целиком, а не текстом
+            if (OFFICE.test(f.name) && p.text.steps.some((s) => s.link === link && s.op !== "загрузи")) p.text.blobs.set(link, { name: f.name, bytes: await this.bytes(f) });
+            else p.text.files.set(link, C.body(await this.readDoc(f)));
+          }
+          // Проверка на примерах чужие файлы не меняет
+          p.text.write = mode === "docs" ? (link, make) => this.writeTable(run, p.text.notes.get(link), make) : null;
+          p.text.recall = this.recallOf(conn.model);
+          p.text.memory = mode === "docs" ? this.memoryOf(proc.folder) : null;
+          p.text.asked = this.answersOf(proc.folder);
+          p.text.picture = async (name) => {
+            const f = this.app.metadataCache.getFirstLinkpathDest(name, proc.folder);
+            return f && this.bytes(f);
+          };
           // У процесса есть своя заметка «документ», а человек принёс файл и отдельно написал вопрос: ищем в его файле
           const own = p === proc && mode === "docs" && docs.length && texts.length && [...p.text.notes].find(([, f]) => f.path === `${proc.folder}/документ.md`);
           if (own) {
@@ -72,7 +87,7 @@ export const Runs = (Base) => class extends Base {
           }
       } else {
         let units = [];
-        const books = K.everyone(proc).some((p) => p.text?.steps.some((s) => s.book)) ? docs.filter((f) => f.extension.toLowerCase() === "xlsx") : [];
+        const books = K.everyone(proc).some((p) => p.text?.steps.some((s) => s.book || s.op === "сопоставь")) ? docs.filter((f) => f.extension.toLowerCase() === "xlsx") : [];
         // Где код в PDF не уверен, модель выбирает из двух готовых ответов
         const ask = askOf((p, j) => withTimeout(R.once(requestUrl, conn, p, j), 600_000), C.parseContract);
         for (const f of docs) {
@@ -87,6 +102,8 @@ export const Runs = (Base) => class extends Base {
           run.now = null;
           const got = await this.bring(proc);
           run.warn = got.warn;
+          run.left = got.left;
+          run.taken = got.taken;
           units.push(got.unit);
         }
         units = await this.withBooks(proc, units, books);
@@ -94,9 +111,11 @@ export const Runs = (Base) => class extends Base {
         tick();
         await K.execute(proc, units, call(1), run.states, { limit, stopped, room: conn.room, saved: (s) => this.saveStep(run, s) });
         if (!run.stop) this.queueOut(run);
+        if (!run.stop && !limit) run.taken?.();
       }
     } catch (e) {
       run.problem = e.message;
+      run.empty = !!e.empty;
       const s = run.states.find((x) => x.state === "run");
       if (s) await this.saveStep(run, s).catch(() => {});
     }

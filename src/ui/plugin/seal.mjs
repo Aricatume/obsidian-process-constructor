@@ -15,7 +15,9 @@ export const Seal = (Base) => class extends Base {
       if (!p?.specFile || parts.has(`${prefix}спека`)) return;
       parts.set(`${prefix}спека`, Kits.hash(C.body(await vault.cachedRead(p.specFile))));
       for (const c of p.text?.cards?.values() ?? []) parts.set(`навык ${c.name}`, Kits.hash(c.text));
-      for (const f of [...(p.text?.notes.values() ?? []), ...(p.text?.kept ?? []), ...(p.search ? p.docs : [])]) parts.set(`заметка ${f.basename}`, /^(pdf|xlsx)$/i.test(f.extension) ? `${f.stat.size}` : Kits.hash(await vault.cachedRead(f)));
+      // Реестр растёт с каждым запуском, это не меняет процесс
+      const grows = new Set((p.text?.steps ?? []).filter((x) => ["добавь", "сопоставь"].includes(x.op)).map((x) => x.link));
+      for (const f of [...[...(p.text?.notes ?? [])].filter(([link]) => !grows.has(link)).map(([, f]) => f), ...(p.text?.kept ?? []), ...(p.search ? p.docs : [])]) parts.set(`заметка ${f.basename}`, /^(pdf|xlsx|csv|docx|docm|dotx)$/i.test(f.extension) ? `${f.stat.size}` : Kits.hash(await vault.cachedRead(f)));
       for (const q of [...(p.steps ?? []), ...(p.text?.called.values() ?? [])]) if (q !== "loop") await add(q, `${q?.name}: `);
     };
     await add(proc, "");

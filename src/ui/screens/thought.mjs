@@ -7,10 +7,11 @@ import * as L from "../../library.mjs";
 import * as Lora from "../../lora.mjs";
 import * as N from "../../normalize.mjs";
 import { outside } from "../../outside.mjs";
-import { wantsOf, wire } from "../../reach.mjs";
+import { MAP_LINES, deckLines, wantsOf, wire } from "../../reach.mjs";
 import * as R from "../../run.mjs";
 import * as T from "../../text.mjs";
 import { Pick } from "../windows.mjs";
+import { columnsOf, titleOf, whenOf } from "../../listen.mjs";
 
 export const Thought = (Base) => class extends Base {
   startDraft(d) {
@@ -123,7 +124,11 @@ export const Thought = (Base) => class extends Base {
     const answers = [...said, ...outside(this.material.text).map((o) => o.plan)];
     tell("Заполняю фразу…");
     const values = await Lora.fill(this.send, conn, protocol, lora, { notes: d.notes, answers, thought: this.material.text });
-    let lines = lora.lines;
+    const columns = columnsOf(this.material.text);
+    if (columns && lora.blanks.includes("колонки")) values["колонки"] = columns;
+    const want = wantsOf(this.material.text);
+    const known = want.deck ? deckLines(want.deck) : want.map ? MAP_LINES : null; // такие строки известны заранее, складывать их модели незачем
+    let lines = known ?? lora.lines;
     let name = "";
     if (!lines.length) {
       tell("Складываю кирпичи…");
@@ -138,7 +143,7 @@ export const Thought = (Base) => class extends Base {
       });
       ({ lines, name } = got);
     }
-    lines = wire(lines, wantsOf(this.material.text)); // почту и отправку добавляет код, а не модель
+    lines = wire(lines, want); // почту и отправку добавляет код, а не модель
     const seen = Lora.fillIn(lines.join("\n"), values).split("\n");
     const task = `${Lora.fillIn(lora.phrase, values)}\n${Lora.thoughts(protocol, d.notes, said)}`;
     const avoid = Lora.tidy(values["чего не допускать"]);
@@ -152,16 +157,16 @@ export const Thought = (Base) => class extends Base {
         return or;
       }
     };
-    const skills = await extra("Подбираю навыки…", "планировщик", [], async () => Cards.pick(this.send, conn, await this.plugin.cards(), task));
+    const skills = known ? [] : await extra("Подбираю навыки…", "планировщик", [], async () => Cards.pick(this.send, conn, await this.plugin.cards(), task));
     const { lines: checked, moved } = Cards.fold(Cards.guard(Cards.equip(lines, skills)));
     lines = checked;
     // Колонки таблицы и есть требования: их проверяет код
     const table = T.parseText(T.numbered(lines)).some((s) => s.columns);
-    const demands = table || Cards.several(T.parseText(T.numbered(lines))) ? [] : [...moved, ...(await extra("Пишу требования…", "критик", [], () => Cards.demands(this.send, conn, { task, lines: seen, ban: !!avoid })))].slice(0, 5);
-    const samples = await extra("Придумываю примеры для проверки…", "планировщик", [], () => Cards.samples(this.send, conn, { task, lines: seen, traps: avoid }));
+    const demands = table || known || Cards.several(T.parseText(T.numbered(lines))) ? [] : [...moved, ...(await extra("Пишу требования…", "критик", [], () => Cards.demands(this.send, conn, { task, lines: seen, ban: !!avoid })))].slice(0, 5);
+    const samples = known ? [] : await extra("Придумываю примеры для проверки…", "планировщик", [], () => Cards.samples(this.send, conn, { task, lines: seen, traps: avoid }));
     if (!demands.length && !avoid) lines = lines.filter((l) => !/: все требования\. Если нет/.test(l));
     const what = values["что получить"] ?? "";
-    this.startDraft({ ...d, values, demands, samples, lines: T.numbered(lines), name: L.safeName(name || (what && short(what[0].toUpperCase() + what.slice(1))) || d.lora), touched: !lora.lines.length });
+    this.startDraft({ ...d, values, demands, samples, lines: T.numbered(lines), name: L.safeName((titleOf(this.material.text) || name || (what && short(what[0].toUpperCase() + what.slice(1))) || d.lora).replace(/[\s,;:–—-]+$/, "")), touched: !lora.lines.length });
   }
 
   async showDraft() {
@@ -331,6 +336,12 @@ export const Thought = (Base) => class extends Base {
         const built = Object.fromEntries(T.parseText(lines).flatMap((x) => x.skills ?? []).filter((k) => L.CARDS.has(k) && !this.plugin.findNote(k, "")).map((k) => [`${this.plugin.dir(KIT.skill, "карточки", "встроенные")}/${k}.md`, L.CARDS.get(k)]));
         await this.plugin.writeAll(built, true);
         const folder = await this.plugin.createFiles(title, files, this.materialFiles());
+        // «Каждое утро» человек уже сказал. Включает он сам: без присмотра работает только процесс под замком
+        const when = !N.isDump(this.material.text) && whenOf(this.material.text);
+        if (when && T.parseText(lines).some((x) => x.letters)) {
+          this.plugin.saveAuto({ id: Date.now().toString(36), name: title, time: "09:00", days: [], path: "", to: "", process: folder, seen: [], log: [], ...when, say: undefined, take: "self" }, false);
+          new Notice(`Автоматизация «${when.say}» готова и пока выключена. Включите её во вкладке «Автоматизация», когда процесс вас устроит.`, 12_000);
+        }
         this.plugin.settings.draft = null;
         this.setMaterial(EMPTY);
         const { tour } = this.plugin.settings;
@@ -407,8 +418,10 @@ export const Thought = (Base) => class extends Base {
     };
     const rare = createDiv("pc-chips pc-bricks");
     rare.hide();
-    T.BRICKS.forEach((b) => {
-      const c = (EVERYDAY.includes(b.id) ? palette : rare).createEl("button", { cls: "pc-chip pc-form", attr: { "aria-label": `${b.about}. ${b.example}` } });
+    // Сначала путь материала: достать, поработать, отдать. Остальные под «Ещё кирпичи»
+    const everyday = EVERYDAY.map((id) => T.BRICKS.find((b) => b.id === id));
+    [...everyday, ...T.BRICKS.filter((b) => !everyday.includes(b))].forEach((b) => {
+      const c = (everyday.includes(b) ? palette : rare).createEl("button", { cls: "pc-chip pc-form", attr: { "aria-label": `${b.about}. ${b.example}` } });
       setIcon(c.createSpan(), b.icon);
       c.appendText(b.id === "вызови" ? "Вызови процесс" : b.id[0].toUpperCase() + b.id.slice(1));
       c.onclick = () => (b.id === "вызови" ? callOne() : put(b.example));
@@ -455,6 +468,7 @@ export const Thought = (Base) => class extends Base {
   card(list, phrase) {
     const b = list.createEl("button", { cls: "pc-card" });
     L.parts(phrase).forEach((x) => (x.slot ? b.createSpan({ cls: "pc-blank", text: x.slot.hint }) : b.appendText(x.text)));
-    b.onclick = () => this.begin(phrase);
+    if (phrase.ready) setIcon(b.createSpan("pc-card-ready"), "package-open");
+    b.onclick = () => (phrase.ready ? this.openReady(phrase.ready) : this.begin(phrase));
   }
 };

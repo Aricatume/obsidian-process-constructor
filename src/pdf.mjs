@@ -50,6 +50,15 @@ async function letters(page, ops, view) {
       out.push({ s: m[0], x0, x1: turned ? x0 + size : x0 + m[0].length * each, y: t[5], size, turned, ...fontOf(it.fontName) });
     }
   }
+  // Знак взят из запасного шрифта и лежит внутри чужого куска: «Поставщик ООО» и отдельно «:». Кусок делим по пробелу под знаком.
+  for (const p of out.filter((x) => /^[^\p{L}\d\s]{1,2}$/u.test(x.s) && !x.turned)) {
+    const i = out.findIndex((q) => q !== p && !q.turned && Math.abs(q.y - p.y) < 0.6 && q.x0 < p.x0 - 1 && q.x1 > p.x1 + 1 && q.s.includes(" "));
+    if (i < 0) continue;
+    const q = out[i];
+    const at = q.x0 + 0.5 * (q.x1 - q.x0) / q.s.length;
+    const cut = [...q.s.matchAll(/ /g)].map((m) => m.index).reduce((best, k) => (Math.abs(at + ((q.x1 - q.x0) * k) / q.s.length - p.x0) < Math.abs(at + ((q.x1 - q.x0) * best) / q.s.length - p.x0) ? k : best));
+    out.splice(i, 1, { ...q, s: q.s.slice(0, cut), x1: p.x0 }, { ...q, s: q.s.slice(cut + 1), x0: p.x1 });
+  }
   // поддельный жирный шрифт рисует одно и то же дважды
   const seen = new Map();
   return out.filter((p) => {

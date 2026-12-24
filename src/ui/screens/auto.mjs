@@ -1,6 +1,8 @@
 import { Menu, Notice, normalizePath, setIcon } from "obsidian";
 import * as Auto from "../../auto.mjs";
 import * as L from "../../library.mjs";
+import { LINKS } from "../../links.mjs";
+import { unasked } from "../ask.mjs";
 import { drawOut } from "../link.mjs";
 import { NEW_FOLDER, Name, Pick } from "../windows.mjs";
 
@@ -12,7 +14,8 @@ export const AutoScreen = (Base) => class extends Base {
 
   autoText(a) {
     const days = a.days.length ? a.days.map((d) => Auto.DAYS[d]).join(", ") : "каждый день";
-    const when = { file: `Файл в «${a.path || "корне"}»`, time: `${days}, ${a.time}`, button: "По кнопке" }[a.when];
+    const source = a.path && this.plugin.sourceOf(a.path);
+    const when = { file: source ? `Событие из «${source.name}»` : `Файл в «${a.path || "корне"}»`, time: `${days}, ${a.time}`, hour: "Каждый час", button: "По кнопке" }[a.when];
     return `${when[0].toUpperCase()}${when.slice(1)} → ${a.process.split("/").pop()}${a.to ? ` → «${a.to}»` : ""}`;
   }
 
@@ -67,7 +70,8 @@ export const AutoScreen = (Base) => class extends Base {
   async turnAuto(a, on) {
     const { plugin } = this;
     if (on) {
-      const bad = Auto.problems(a, plugin.settings.autos, plugin.closed())[0];
+      const proc = await plugin.readProcess(a.process);
+      const bad = Auto.problems(a, plugin.settings.autos, plugin.closed())[0] ?? plugin.circleOf(a, proc) ?? (proc && unasked(plugin, proc).length ? "Сначала откройте процесс и ответьте на его вопросы" : null);
       if (bad) return new Notice(bad);
       try {
         await plugin.agents(); // разрешение на облако спросим сейчас, а не ночью
@@ -134,11 +138,15 @@ export const AutoScreen = (Base) => class extends Base {
       };
       const kind = Auto.WHEN[a.when];
       line.appendText("Когда ");
-      slot(kind.name, menu(Object.entries(Auto.WHEN).map(([id, w]) => [w.name, a.when === id, () => {
+      // Событие приходит заметкой в свою папку, поэтому это тот же «файл в папке», только названный по-человечески
+      const source = a.when === "file" && a.path && plugin.sourceOf(a.path);
+      const events = plugin.settings.links.map((l) => [l, plugin.eventsOf(l)]).filter(([l]) => LINKS[l.kind]?.take);
+      slot(source ? `придёт событие из «${source.name}»` : kind.name, menu([...events.map(([l, path]) => [`придёт событие из «${l.name}»`, l === source, () => Object.assign(a, { when: "file", take: "new", path })]), ...Object.entries(Auto.WHEN).map(([id, w]) => [w.name, a.when === id && !source, () => {
+        if (source) a.path = "";
         a.when = id;
         if (!w.takes.includes(a.take)) Object.assign(a, { take: w.takes[0], path: "" });
-      }])));
-      if (a.when === "file") {
+      }])]));
+      if (a.when === "file" && !source) {
         line.appendText(" ");
         slot(a.path || "какой?", () => folders(set("path"), "За какой папкой следить?"));
       }

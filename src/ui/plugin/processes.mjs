@@ -3,11 +3,13 @@ import * as Cards from "../../cards.mjs";
 import { KIT, OLD, demandsOf, nfc } from "../common.mjs";
 import * as C from "../../contract.mjs";
 import * as K from "../../core.mjs";
+import { readDocx } from "../../docx.mjs";
 import * as F from "../../fields.mjs";
 import * as Kits from "../../kits.mjs";
 import * as L from "../../library.mjs";
 import * as Lora from "../../lora.mjs";
 import * as N from "../../normalize.mjs";
+import { fieldsOf, keyFor } from "../../office.mjs";
 import * as Pdf from "../../pdf.mjs";
 import * as R from "../../run.mjs";
 import * as Book from "../../table.mjs";
@@ -17,7 +19,9 @@ export const Processes = (Base) => class extends Base {
   async processes() {
     const specs = this.app.vault.getFiles().filter((f) => nfc(f.name) === "спека.md");
     const all = await Promise.all(specs.map((f) => this.readProcess(f.parent.path)));
-    return all.filter(Boolean).sort((a, b) => b.time - a.time);
+    // Свежие сверху. Папки, которые легли в одну минуту (распаковали набор), идут по именам: «1», «2», «10».
+    const minute = (p) => Math.floor(p.time / 60000);
+    return all.filter(Boolean).sort((a, b) => minute(b) - minute(a) || a.folder.localeCompare(b.folder, "ru", { numeric: true }));
   }
 
   // above: папки, внутри которых мы уже находимся. Так видно цепочку, которая вызывает саму себя.
@@ -108,7 +112,7 @@ export const Processes = (Base) => class extends Base {
       }
       if (!s.link) continue;
       const file = find(s.link);
-      if (["загрузи", "разметь", "сверь"].includes(s.op)) {
+      if (s.op !== "вызови") {
         if (file) notes.set(s.link, file);
         if (file?.extension === "md") schemes.set(s.link, C.body(await this.app.vault.cachedRead(file)));
       }
@@ -145,7 +149,14 @@ export const Processes = (Base) => class extends Base {
   async openDoc(file, ask = null) {
     const ext = file.extension.toLowerCase();
     if (ext === "xlsx") return { name: file.name, text: Book.noteOf(await Book.openBook(await this.bytes(file), file.name)) };
-    if (ext !== "pdf") return { name: file.name, text: ext === "md" ? await this.app.vault.cachedRead(file) : N.decode(await this.bytes(file)) };
+    if (["docx", "docm", "dotx", "doc", "rtf", "odt"].includes(ext)) {
+      try {
+        return { name: file.name, ...(await readDocx(await this.bytes(file))) };
+      } catch (e) {
+        throw new Error(`${file.name}: ${e.message}`);
+      }
+    }
+    if (ext !== "pdf") return { name: file.name, text: ext === "md" && file.path ? await this.app.vault.cachedRead(file) : N.decode(await this.bytes(file)) };
     const lib = await loadPdfJs();
     const pdf = await lib.getDocument({ data: await this.bytes(file), ...Pdf.OPEN }).promise;
     try {
@@ -157,11 +168,11 @@ export const Processes = (Base) => class extends Base {
       await pdf.destroy();
     }
   }
-  bytes = async (file) => new Uint8Array(await this.app.vault.readBinary(file));
+  bytes = async (file) => file.bytes ?? new Uint8Array(await this.app.vault.readBinary(file));
 
   // Книги Excel для процесса, который с ними работает: названные в тексте ссылкой или лежащие среди выбранных документов.
   async withBooks(proc, units, books = []) {
-    if (!K.everyone(proc).some((p) => p.text?.steps.some((s) => s.book))) return units;
+    if (!K.everyone(proc).some((p) => p.text?.steps.some((s) => s.book || s.op === "сопоставь"))) return units;
     const all = new Map();
     for (const f of books) all.set(f.name, await this.bytes(f));
     for (const u of units.length ? units : [{ name: books[0]?.name ?? "книга", text: "" }]) {
@@ -170,6 +181,32 @@ export const Processes = (Base) => class extends Base {
       if (!units.length) units = [u];
     }
     return units;
+  }
+
+  // Процесс переходит на другой бланк или таблицу. take: файл хранилища или файл, выбранный на компьютере.
+  async swapFile(p, link, take) {
+    const { vault } = this.app;
+    const bytes = take.path ? await this.bytes(take) : new Uint8Array(await take.arrayBuffer());
+    const step = p.text.steps.find((s) => s.link === link && s.key);
+    const fresh = step ? await keyFor({ name: take.name, bytes }, step.key) : (await fieldsOf({ name: take.name, bytes })) && [];
+    if (step?.op === "сопоставь" && !fresh.length) throw new Error(`В «${take.name}» не видно колонки с номером. Впишите её в строку «Сопоставь» сами`);
+    const folder = await this.ownOf(p.folder);
+    let { path } = take;
+    if (!vault.getFileByPath(path)) {
+      const [, stem, ext] = take.name.match(/^(.*)(\.\w+)$/s);
+      path = `${folder}/${take.name}`;
+      for (let n = 2; await vault.adapter.exists(path); n++) path = `${folder}/${stem} ${n}${ext}`;
+      await vault.createBinary(path, bytes.slice().buffer);
+    }
+    const old = link.startsWith(`${p.folder}/`) ? `${folder}${link.slice(p.folder.length)}` : link;
+    await vault.process(vault.getFileByPath(`${folder}/спека.md`), (md) => md.split("\n").map((l) => {
+      if (!l.includes(`[[${old}`)) return l;
+      const to = l.replace(/\[\[([^\]|#]+)[^\]]*\]\]/g, (x, n) => (n.trim() === old ? `[[${path}|${path.split("/").pop()}]]` : x));
+      if (!step) return to;
+      const names = fresh.map((k) => `«${k}»`).join(", ");
+      return /сопоставь/i.test(to) ? to.replace(/(\]\]\s+по\s+).+?(\s+как\s+)/, `$1${names}$2`) : to.replace(/(\]\]),?\s+повтор\s+по\s+.+?\.?$/, names ? `$1, повтор по ${names}.` : "$1.");
+    }).join("\n"));
+    return folder;
   }
 
   async createFiles(name, files, copies = [], dir = this.dir(KIT.process)) {

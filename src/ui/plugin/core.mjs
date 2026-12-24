@@ -6,7 +6,7 @@ import { ConstructorView } from "../view.mjs";
 
 export const Core = (Base) => class extends Base {
   async onload() {
-    this.settings = { ...DEFAULTS, ...(await this.loadData()) };
+    this.settings = { ...DEFAULTS, marks: {}, inbox: {}, asked: {}, ...(await this.loadData()) };
     this.migrate();
     if (this.settings.work && !Array.isArray(this.settings.work.notes)) this.settings.work = null; // черновик старой версии
     this.status = { state: "unknown", text: "Не проверено", models: [] };
@@ -39,6 +39,8 @@ export const Core = (Base) => class extends Base {
       this.settings.autos.forEach((a) => this.autoCommand(a));
       this.sizes = new Map();
       this.giveReady().catch((e) => console.error("готовые процессы", e));
+      this.registerEvent(this.app.vault.on("rename", (f, was) => f.children && this.moveMemory(was, f.path)));
+      this.registerEvent(this.app.vault.on("delete", (f) => f.children && this.moveMemory(f.path)));
       this.registerInterval(window.setInterval(() => this.watch(), TICK));
       this.watch();
     });
@@ -46,15 +48,16 @@ export const Core = (Base) => class extends Base {
 
   // В дереве папок остаётся своё: процессы и их файлы. Роли, карточки, оригиналы и датасет плагин ведёт сам, они открываются из вкладки «Библиотека».
   // Файлы никуда не переезжают, их только не видно.
+  // Пути зависят от корня из настроек, поэтому в styles.css их не записать.
   tidyTree() {
-    this.tidied ??= activeDocument.head.createEl("style");
+    if (!this.tidied) document.adoptedStyleSheets.push((this.tidied = new CSSStyleSheet()));
     const hide = [KIT.agent, KIT.spec, KIT.skill, "датасет"].map((k) => this.dir(k)).concat(this.dir(KIT.process, "лоры"));
     const q = (x) => JSON.stringify(x);
-    this.tidied.setText(this.settings.tidy ? `${[...hide.map((x) => `.nav-folder:has(> .nav-folder-title[data-path=${q(x)}])`), `.nav-file:has(> .nav-file-title[data-path^=${q(`${this.dir(KIT.process)}/`)}][data-path$="/читай.md"])`].join(",\n")} { display: none; }` : "");
+    this.tidied.replaceSync(this.settings.tidy ? `${[...hide.map((x) => `.nav-folder:has(> .nav-folder-title[data-path=${q(x)}])`), `.nav-file:has(> .nav-file-title[data-path^=${q(`${this.dir(KIT.process)}/`)}][data-path$="/читай.md"])`].join(",\n")} { display: none; }` : "");
   }
 
   onunload() {
-    this.tidied?.remove();
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== this.tidied);
     if (this.run) this.run.stop = true;
     if (this.job) this.job.stop = true;
     this.stopServer();

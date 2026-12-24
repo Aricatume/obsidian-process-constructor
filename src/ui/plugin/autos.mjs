@@ -71,12 +71,13 @@ export const Autos = (Base) => class extends Base {
 
   watch() {
     const now = Date.now();
+    this.watchLinks(now);
     for (const a of this.settings.autos) {
       if (a.on !== this.device || Auto.waiting(a, now) || !Auto.WHEN[a.when].due(a, now)) continue;
       const line = (this.line ??= []);
       const work = this.workOf(a).filter((w) => !line.some((x) => x.a === a && x.path === w.path) && this.doing?.path !== w.path);
       // время отмечаем до работы: если что-то упадёт, оно не сработает второй раз за тот же момент
-      if (a.when === "time") {
+      if (a.when !== "file") {
         const growing = a.take === "new" && this.inputs().some((f) => Auto.inFolder(f.path, a.path) && Auto.isNew(a, f, now) && this.sizes.get(f.path) !== f.size);
         if (growing) continue;
         a.last = now;
@@ -138,6 +139,7 @@ export const Autos = (Base) => class extends Base {
       }
       const rows = run.states.at(-1)?.rows ?? [];
       const errors = [...(run.warn ?? []), ...run.states.flatMap((s) => s.rows.flatMap((x) => x.errors))];
+      if (run.empty) return done({ ok: true, text: run.problem }); // новых писем нет, это не поломка
       if (run.problem) return done({ ok: false, text: run.problem });
       const answers = rows.filter((x) => x.answer);
       let put = run.file?.path ?? "";

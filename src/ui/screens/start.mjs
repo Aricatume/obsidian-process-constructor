@@ -1,8 +1,10 @@
 import { Menu, Notice, debounce, setIcon } from "obsidian";
 import { EMPTY, drawOutside, named } from "../common.mjs";
+import { TABS, phrasesOf } from "../../quick.mjs";
 import * as L from "../../library.mjs";
 import * as N from "../../normalize.mjs";
 import * as T from "../../text.mjs";
+import { drawHints } from "../hints.mjs";
 import { Pick } from "../windows.mjs";
 
 export const Start = (Base) => class extends Base {
@@ -25,6 +27,7 @@ export const Start = (Base) => class extends Base {
     const files = tools.createDiv("pc-files");
     const clear = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Очистить" } });
     setIcon(clear, "x");
+    const heed = el.createDiv();
     const cannot = el.createDiv();
     const main = el.createDiv("pc-actions");
     const go = main.createEl("button", { cls: "mod-cta pc-go", text: "Разложить на кирпичи" });
@@ -48,7 +51,7 @@ export const Start = (Base) => class extends Base {
     const more = el.createEl("details", { cls: "pc-more" });
     more.createEl("summary", { text: "Собрать без рассказа" });
     const hand = more.createEl("button", { cls: "pc-card", text: "Написать кирпичами самому" });
-    hand.onclick = () => this.startDraft({ notes: [], lora: null, values: {}, lines: T.numbered(["Загрузи материал как «вход».", "Напиши «ответ» по «вход»: {что получить}.", "Сохрани «ответ»."]), name: "" });
+    hand.onclick = () => this.startDraft({ notes: [], lora: null, values: {}, lines: T.numbered(["Достань материал как «вход».", "Напиши «ответ» по «вход»: {что получить}.", "Сохрани «ответ»."]), name: "" });
     const chips = more.createDiv("pc-chips");
     const list = more.createDiv("pc-list");
 
@@ -71,7 +74,7 @@ export const Start = (Base) => class extends Base {
     const drawList = () => {
       chips.empty();
       list.empty();
-      [{ id: null, name: "Все" }, ...L.GROUPS].forEach((g) => {
+      [{ id: null, name: "Все" }, ...TABS].forEach((g) => {
         const b = chips.createEl("button", { cls: "pc-chip", text: g.name });
         b.ariaPressed = String(this.group === g.id);
         b.onclick = () => {
@@ -79,10 +82,11 @@ export const Start = (Base) => class extends Base {
           drawList();
         };
       });
-      const found = L.search(isPile() ? "" : input.value, this.group);
-      L.GROUPS.forEach((g) => {
-        const items = found.filter((f) => f.group === g.id);
+      let found = 0;
+      TABS.filter((g) => !this.group || g.id === this.group).forEach((g) => {
+        const items = phrasesOf(g, isPile() ? "" : input.value);
         if (!items.length) return;
+        found += items.length;
         const head = list.createDiv("pc-group");
         setIcon(head.createSpan("pc-group-icon"), g.icon);
         head.createSpan({ cls: "pc-group-name", text: g.name });
@@ -90,7 +94,7 @@ export const Start = (Base) => class extends Base {
         items.forEach((f) => this.card(list, f));
       });
       const free = list.createDiv("pc-group");
-      free.createSpan({ cls: "pc-group-name", text: found.length ? "Ничего не подошло?" : "Готовой фразы нет, соберите свою" });
+      free.createSpan({ cls: "pc-group-name", text: found ? "Ничего не подошло?" : "Готовой фразы нет, соберите свою" });
       this.card(list, L.FREE);
     };
     let turn = 0;
@@ -109,12 +113,25 @@ export const Start = (Base) => class extends Base {
       if (!this.material.files.length && blocks.every((b) => b.form === "текст")) return pile.empty();
       this.drawPile(pile, blocks);
     };
+    const drawHeed = () => drawHints(heed, this.plugin, {
+      text: input.value, files: this.material.files, here: N.isDump(input.value), skip: (this.unasked ??= new Set()),
+      put: (text, more) => {
+        input.value = text;
+        this.setMaterial({ text });
+        drawAll();
+        if (more) input.focus();
+        input.setSelectionRange(text.length, text.length);
+      },
+      pickFile: () => add.click(),
+      again: () => drawAll(),
+    });
     const drawAll = () => {
       grow();
       drawFiles();
       drawList();
       drawPile();
-      drawOutside(cannot, input.value);
+      drawHeed();
+      drawOutside(cannot, input.value, true);
       this.updateActions();
     };
     const later = debounce(drawAll, 200, true);
@@ -126,6 +143,7 @@ export const Start = (Base) => class extends Base {
     };
     clear.onclick = () => {
       input.value = "";
+      this.unasked = new Set();
       this.setMaterial(EMPTY);
       drawAll();
       input.focus();

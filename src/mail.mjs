@@ -152,6 +152,12 @@ const real = (p) => (p.encoding.toLowerCase() === "base64" ? Math.floor((p.size 
 
 // ---------- письмо в запись ----------
 const sender = (h) => words(h.from).replace(/^"(.*)"\s*(?=<)/, "$1 ");
+// Обычный цикл: на вложении в двадцать мегабайт Uint8Array.from с функцией заметно подвешивает окно
+const latin = (s) => {
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b;
+};
 const isIcs = (p) => p.type === "text/calendar" || p.type === "application/ics" || /\.ics$/i.test(p.name);
 
 async function record(imap, row, { age, folder, zone, whole }) {
@@ -168,7 +174,7 @@ async function record(imap, row, { age, folder, zone, whole }) {
     const got = (await fetch(imap, row.UID, [...loads].map(([p, n]) => `BODY.PEEK[${p}]<0.${n}>`).join(" "))).get(row.UID) ?? {};
     for (const p of loads.keys()) if (got[`BODY[${p}]`] != null) body.set(p, got[`BODY[${p}]`]);
   }
-  const bytes = (p) => unpack(typeof body.get(p.path) === "string" ? Uint8Array.from(body.get(p.path), (c) => c.charCodeAt(0)) : body.get(p.path) ?? new Uint8Array(), p.encoding);
+  const bytes = (p) => unpack(typeof body.get(p.path) === "string" ? latin(body.get(p.path)) : body.get(p.path) ?? new Uint8Array(), p.encoding);
   const read = (p) => {
     const s = decode(bytes(p), p.charset);
     return p.type === "text/html" ? htmlText(s) : tidy(s);
@@ -195,7 +201,7 @@ async function record(imap, row, { age, folder, zone, whole }) {
       else {
         const got = (await fetch(imap, row.UID, `BODY.PEEK[${p.path}]`)).get(row.UID)?.[`BODY[${p.path}]`];
         if (got == null) bad.push(`файл «${f.name}» сервер не отдал`);
-        else f.bytes = unpack(typeof got === "string" ? Uint8Array.from(got, (c) => c.charCodeAt(0)) : got, p.encoding);
+        else f.bytes = unpack(typeof got === "string" ? latin(got) : got, p.encoding);
         if (f.bytes) f.size = f.bytes.length;
       }
     }
@@ -244,8 +250,9 @@ export const folders = (ctx) => within(ctx, async (imap) => {
 });
 
 // since: дата или число миллисекунд. filter: { from, subject, folder, unread }; from и subject строка или список, хватает одного совпадения.
+// events: только письма с приглашениями. Их видно по устройству письма, поэтому лимит считает приглашения, а не всю почту.
 // more: подходящих писем больше, чем limit. Молча мы их не теряем.
-export const list = (ctx, { since, limit = 50, filter = {} } = {}) => within(ctx, async (imap) => {
+export const list = (ctx, { since, limit = 50, filter = {}, events: only = false } = {}) => within(ctx, async (imap) => {
   const folder = filter.folder || "INBOX";
   const { count, age } = await look(imap, folder);
   const from = since == null ? null : new Date(since).getTime();
@@ -261,6 +268,7 @@ export const list = (ctx, { since, limit = 50, filter = {} } = {}) => within(ctx
     const rows = await fetch(imap, uids.slice(i, i + STEP).join(","), HEAD);
     for (const row of [...rows.values()].sort((a, b) => b.UID - a.UID)) {
       const h = headers(row[Object.keys(row).find((k) => k.startsWith("BODY[HEADER"))]);
+      if (only && !layout(row.BODYSTRUCTURE).some(isIcs)) continue;
       if ((from === null || when(row.INTERNALDATE) >= from) && some(filter.from, words(h.from)) && some(filter.subject, words(h.subject))) found.push(row);
     }
   }

@@ -3,11 +3,20 @@
 // Имена в «кавычках» это места в памяти процесса.
 import { isPlain, merge, parseContract, records, tableRows } from "./contract.mjs";
 import { FORMS, blocks, prepare } from "./normalize.mjs";
+import { hash } from "./kits.mjs";
+import { answer as answerBy, build as buildMap, callsOf, judge as judgeMap, mapMd } from "./map.mjs";
 import { COUNTS, OPS, countOf, measure, rungOf, withWords, wordsOf } from "./ops.mjs";
 import { NORM, byMarks, batches, checkNorm, factsOf, markCall, marksTable, parseNorm, parseScheme, readCard, settle, whereErrors, whereOf } from "./labels.mjs";
 import { addressOf, againContract, againSpec, chosen, chosenAgain, fewOf, fewSpec, numberedPlaces, paragraphs, pickContract, pickSpec, places, questionsOf, same, sameContract, sameSpec, strike, twins, windows } from "./places.mjs";
 import { unpacked } from "./letters.mjs";
-import { CUT, LIMITS, answerUnits, find, roomOf } from "./run.mjs";
+import { tableOf as readTable } from "./match.mjs";
+import { OFFICE, PAIR, addRows, compareTables, fillFile, namedFields, readFields, recordsOf } from "./office.mjs";
+import { column, filterRows, joinRows, parseWhere, sortRows } from "./rows.mjs";
+import { shown as plainValue } from "./values.mjs";
+import { compose } from "./compose.mjs";
+import { makePptx } from "./pptx.mjs";
+import { parseSlides } from "./slides.mjs";
+import { CUT, answerUnits, find, roomOf } from "./run.mjs";
 import { closerNumber, columnsAsk, compute, countRows, inText, inUnit, lacksBase, leftOut, lostUnit, namesIn, sayFormula, sayValue, strange, validAt, valueOf, wrongPerson, wrongThings } from "./calc.mjs";
 import { CELLS, answerOf, askCells, bookOf, pickOut, recount } from "./book.mjs";
 
@@ -19,7 +28,7 @@ const CARD = 1200;
 const BATCH = 3; // столько требований критик держит в голове за раз
 
 export const BRICKS = OPS;
-const SAME = { запиши: "сохрани", копируй: "скопируй", вернись: "перейди" };
+const SAME = { запиши: "сохрани", копируй: "скопируй", вернись: "перейди", возьми: "загрузи", забери: "загрузи" };
 const NUMBERS = "числа"; // «да», если в первом нет чисел, которых нет во втором
 const HOW = { [NUMBERS]: null, больше: (a, b) => a > b, меньше: (a, b) => a < b, "не больше": (a, b) => a <= b, "не меньше": (a, b) => a >= b, позже: (a, b) => a > b, раньше: (a, b) => a < b, "не позже": (a, b) => a <= b, "не раньше": (a, b) => a >= b };
 
@@ -34,6 +43,7 @@ const akin = (a, b) => {
   return x.length === y.length && x.every((w, i) => w === y[i] || bases(w).some((s) => bases(y[i]).includes(s)));
 };
 // «письму» и «письмо» это одно и то же место
+const NOUN = (s) => low(s).replace(/^новые\s+/, "").split(" ")[0];
 const resolve = (name, known) => {
   const all = [...known];
   return all.find((k) => low(k) === low(name)) ?? all.find((k) => root(k) === root(name)) ?? all.find((k) => akin(k, name)) ?? null;
@@ -46,6 +56,7 @@ const TAIL = new RegExp(`[.;,]?\\s*Если\\s+(да|нет),?\\s*(?:то\\s+)?(
 const ALL = /^все требования$/i;
 // [[навык]] в тексте шага: карточка, которую агент прочитает перед этой работой
 const skillsOf = (body) => ({ skills: [...body.matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].trim()), text: body.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, to, as) => `«${(as || to.split("/").pop()).trim()}»`) });
+const FIELDS = "поля\\s+\\[\\[([^\\]|#]+)[^\\]]*\\]\\]\\s+(?:из|по)\\s+NAME\\s+как\\s+NAME";
 const target = (n, name, end) => (n ? { n: Number(n) } : name ? { name } : end ? { end: true } : null);
 
 export function stepLines(text) {
@@ -58,6 +69,16 @@ export function stepLines(text) {
   return out;
 }
 
+// Какие строки стоят внутри повтора: на экране они сдвинуты
+export function repeated(text) {
+  const steps = parseText(text);
+  const inside = new Set();
+  for (const s of steps) if (s.op === "повтори" && s.to) {
+    const end = s.to.n ?? steps.find((x) => x.n > s.n && x.name && resolve(s.to.name, [x.name]))?.n;
+    for (const x of steps) if (x.n > s.n && x.n <= end) inside.add(x.row);
+  }
+  return inside;
+}
 export const parseText = (text) => stepLines(text).map((l, i) => ({ n: i + 1, row: l.row, raw: l.text, ...parseStep(l.text) }));
 
 // «контакт, количество (число), статус (один из: новый, оплачен)» -> поля строгой таблицы
@@ -94,8 +115,9 @@ function parseStep(raw) {
   switch (op) {
     case "загрузи":
       if ((m = is("материал(?:\\s+как\\s+NAME)?"))) return { op, name: m[1] ?? "материал", forms: [] };
-      if ((m = is(`(письма|встречи)\\s+из\\s+NAME(?:\\s+за\\s+(\\d{1,3})\\s+(?:дн\\p{L}+|день))?(?:\\s+от\\s+${names})?(?:\\s+со?\\s+слов(?:ом|ами)\\s+${names})?(?:\\s+как\\s+NAME)?`)))
-        return { op, name: m[6] ?? low(m[1]), letters: low(m[1]), place: m[2], days: Number(m[3]) || 7, who: from(m[4]), about: from(m[5]), forms: [] };
+      if ((m = is(`((?:новые\\s+)?(?:письма(?:\\s+с\\s+файлами)?|события|сообщения)|встречи)\\s+из\\s+NAME(?:\\s+за\\s+(\\d{1,3})\\s+(?:дн\\p{L}+|день))?(?:\\s+от\\s+${names})?(?:\\s+со?\\s+слов(?:ом|ами)\\s+${names})?(?:\\s+как\\s+NAME)?`)))
+        return { op, name: m[6] ?? NOUN(m[1]), letters: NOUN(m[1]), fresh: /^новые/i.test(m[1]), attached: /файл/i.test(m[1]), place: m[2], days: Number(m[3]) || 7, who: from(m[4]), about: from(m[5]), forms: [] };
+      if ((m = is("из\\s+памяти\\s+NAME(?:\\s+как\\s+NAME)?"))) return { op, name: m[2] ?? m[1], memory: m[1] };
       if ((m = is("книгу(?:\\s+как\\s+NAME)?"))) return { op, name: m[1] ?? "книга", book: true, forms: [] };
       if ((m = is("\\[\\[([^\\]|#]+)[^\\]]*\\]\\](?:\\s+как\\s+NAME)?"))) return { op, name: m[2] ?? m[1].split("/").pop(), link: m[1].trim() };
       if ((m = is("из\\s+материала:?\\s+(.+?)\\s+как\\s+NAME"))) {
@@ -111,13 +133,16 @@ function parseStep(raw) {
         const { columns, error } = columnsOf(cols);
         return { op, name: m[1], list: true, field: { kind: "текст", options: [] }, columns, from: from(m[2]), ...skillsOf(what.trim() || "каждая запись отдельной строкой"), ...(error ? { error } : {}) };
       }
-      m = is(`(список\\s+)?NAME(?:\\s*\\(([^()]+)\\))?(?:\\s+по\\s+(каждому\\s+из\\s+|каждой\\s+из\\s+)?${names})?`);
+      if ((m = is(FIELDS))) return { op: "достань", link: m[1].trim(), from: [m[2]], name: m[3] };
+      m = is(`(список\\s+)?NAME(?:\\s*\\(([^()]+)\\))?(?:\\s+по\\s+(каждому\\s+из\\s+|каждой\\s+из\\s+)?${names})?(?:\\s+в\\s+тоне\\s+NAME)?`);
       if (!m) return fail;
       if (!body) return { op, error: "После двоеточия напишите, что должно получиться" };
       if (low(m[3] ?? "") in CELLS) return { op, name: m[2], list: true, field: { kind: "текст", options: [] }, cells: low(m[3]), from: from(m[5]), ...skillsOf(body) };
       const c = parseContract(`## Поля ответа\n| а | б | в |\n|---|---|---|\n| ${m[2].replaceAll("|", " ")} | ${(m[3] ?? "текст").replaceAll("|", " ")} | |`);
       if (c.errors.length) return { op, name: m[2], error: c.errors[0].replace(/^Поле «.*?»: /, "") };
-      return { op, name: m[2], list: !!m[1], field: c.fields[0], each: !!m[4], from: from(m[5]), ...skillsOf(body) };
+      // «Напиши «выручка» (число): сложи…» это счёт. Считает код, модель пишет только формулу
+      if (c.fields[0].kind === "число" && !m[1] && !m[4] && m[5] && SUMS.test(body)) return { op: "посчитай", name: m[2], from: from(m[5]), text: body, ask: true };
+      return { op, name: m[2], list: !!m[1], field: c.fields[0], each: !!m[4], from: from(m[5]), tone: m[6]?.trim() ?? null, ...skillsOf(body) };
     }
     case "найди":
       m = is("(?:места\\s+)?NAME(?:\\s+(?:по|в)\\s+NAME)(?:\\s+для\\s+NAME)?");
@@ -170,6 +195,55 @@ function parseStep(raw) {
     case "сохрани":
       m = is(names);
       return m ? { op, from: from(m[1]) } : fail;
+    case "достань": {
+      if ((m = is(FIELDS))) return { op, link: m[1].trim(), from: [m[2]], name: m[3] };
+      if ((m = is("NAME\\s+из\\s+NAME") ?? is("из\\s+NAME\\s+NAME"))) {
+        const [name, src] = /^из/i.test(head) ? [m[2], m[1]] : [m[1], m[2]];
+        if (!body) return { op, name, error: `После двоеточия назовите поля: Достань «${name}» из «${src}»: номер, дата, сумма` };
+        const { columns, error } = columnsOf(body);
+        return { op, name, from: [src], fields: columns, ...(error ? { error } : {}) };
+      }
+      // «Достань письма из «почты»» и «Достань [[файл]]» это загрузка: берёт код
+      const load = parseStep(raw.replace(/^\**[\p{L}]+\**/u, "Загрузи"));
+      return load.error ? fail : load;
+    }
+    case "повтори":
+      m = is("для\\s+кажд(?:ого|ой)\\s+NAME\\s+из\\s+NAME\\s+до\\s+(?:шага\\s+(\\d+)|NAME)");
+      return m && !body ? { op, name: m[1], from: [m[2]], to: target(m[3], m[4]) } : fail;
+    case "отбери": {
+      m = is("NAME\\s+из\\s+NAME");
+      if (!m) return fail;
+      const where = parseWhere(body);
+      return { op, name: m[1], from: [m[2]], where, ...(where.error ? { error: where.error } : {}) };
+    }
+    case "отсортируй":
+      m = is("NAME(?:\\s+по\\s+NAME)?(?:\\s+по\\s+(убыванию|возрастанию|алфавиту))?(?:,?\\s+(?:оставь\\s+|возьми\\s+)?перв\\p{L}+\\s+(\\d+))?(?:\\s+как\\s+NAME)?");
+      return m && !body ? { op, from: [m[1]], by: m[2] ?? null, down: low(m[3] ?? "") === "убыванию", first: Number(m[4]) || 0, name: m[5] ?? null } : fail;
+    case "соедини":
+      m = is(`NAME\\s+с\\s+(?:NAME|\\[\\[([^\\]|#]+)[^\\]]*\\]\\])\\s+по\\s+${names}\\s+как\\s+NAME`);
+      return m && !body ? { op, from: [m[1], m[2]].filter(Boolean), link: m[3]?.trim() ?? null, key: from(m[4]), name: m[5] } : fail;
+    case "заполни":
+      m = is("\\[\\[([^\\]|#]+)[^\\]]*\\]\\]\\s+(?:из|по)\\s+NAME\\s+как\\s+NAME");
+      return m && !body ? { op, link: m[1].trim(), from: [m[2]], name: m[3] } : fail;
+    case "запомни":
+      m = is("NAME(?:\\s+как\\s+NAME)?");
+      return m && !body ? { op, from: [m[1]], memory: m[2] ?? m[1] } : fail;
+    case "спроси": {
+      m = is("NAME(?:\\s+\\((?:один\\s+из|варианты):\\s*([^()]+)\\))?");
+      const text = (body ?? "").trim();
+      return m && text ? { op, name: m[1], text, options: m[2]?.split(",").map((x) => x.trim()).filter(Boolean) ?? [] } : fail;
+    }
+    case "построй":
+      if ((m = is("карту\\s+NAME\\s+по\\s+NAME"))) return body ? fail : { op, name: m[1], from: [m[2]], map: true };
+      if ((m = is("слайды\\s+NAME\\s+по\\s+NAME"))) return { op, name: m[1], from: [m[2]], slides: true, text: (body ?? "").trim() };
+      m = is("NAME\\s+по\\s+NAME");
+      return m && !body ? { op, name: m[1], from: [m[2]] } : fail;
+    case "добавь":
+      m = is(`NAME\\s+в\\s+\\[\\[([^\\]|#]+)[^\\]]*\\]\\](?:,?\\s+повтор\\s+по\\s+${names})?`);
+      return m && !body ? { op, from: [m[1]], link: m[2].trim(), key: from(m[3]) } : fail;
+    case "сопоставь":
+      m = is(`NAME\\s+с\\s+(?:NAME|\\[\\[([^\\]|#]+)[^\\]]*\\]\\])\\s+по\\s+${names}\\s+как\\s+NAME`);
+      return m && !body ? { op, from: [m[1], m[2]].filter(Boolean), link: m[3]?.trim() ?? null, key: from(m[4]), name: m[5] } : fail;
     case "отправь":
       m = is("NAME\\s+в\\s+NAME");
       return m && !body ? { op, what: m[1], place: m[2] } : fail;
@@ -224,16 +298,35 @@ export function link(steps, { called = new Map(), loaded = new Set(), cards = ne
   };
   const make = (s, type) => {
     const names = [...known.keys(), ...born.keys()];
-    const old = resolve(s.name, names);
+    const old = resolve(s.name, loop?.s === s ? names.filter((x) => x !== loop.list) : names);
     // «мест» и «места» в других строках не различить, и шаг взял бы не то
     if (old && low(old) !== low(s.name)) say(s, `«${s.name}» и «${old}» слишком похожи, назовите иначе`);
     else if (old) s.name = old;
     const box = known.get(s.name)?.box;
     known.set(s.name, box ? { ...type, box, list: true } : type);
+    if (loop && s !== loop.s && !loop.s.made.includes(s.name)) loop.s.made.push(s.name);
     if (!born.has(s.name)) born.set(s.name, s.n);
   };
   const plain = { field: { kind: "текст", options: [] }, list: false };
+  // Внутри повтора имя записи заслоняет имя списка: «письмо» и «письма» в падежах не различить
+  let loop = null;
+  const close = () => {
+    known.delete(loop.s.name);
+    known.set(loop.list, loop.type);
+    for (const k of loop.s.made) if (known.has(k)) known.set(k, { ...known.get(k), list: true, field: known.get(k).columns ? plain.field : known.get(k).field });
+    loop = null;
+  };
+  const checkCols = (s, src, cols) => {
+    if (src?.columns && !src.any) for (const c of cols) if (!column(src.columns.map((f) => f.name), c)) say(s, `В «${s.from[0]}» нет колонки «${c}». Есть: ${src.columns.map((f) => f.name).join(", ")}`);
+  };
+  const table = { ...plain, list: true, columns: PAIR, any: true }; // колонки станут известны при запуске
+  const needFile = (s) => {
+    if (!s.link) return;
+    if (!OFFICE.test(s.link)) say(s, `[[${s.link}]]: нужен файл Word, Excel или csv вместе с расширением, например [[Бланк.docx]]`);
+    else if (!loaded.has(s.link)) say(s, `Файл [[${s.link}]] не найден`);
+  };
   for (const s of steps) {
+    if (loop && s.n > loop.s.end) close();
     if (s.error) {
       say(s, s.error);
       if (s.name) make(s, plain);
@@ -244,20 +337,75 @@ export function link(steps, { called = new Map(), loaded = new Set(), cards = ne
     if (s.all && !demands.length) say(s, "В инструкции пока нет раздела «Требования»");
     if (s.what) s.what = need(s, s.what);
     if (s.from) s.from = s.from.map((x) => need(s, x));
+    if (s.tone) s.tone = need(s, s.tone);
     switch (s.op) {
       case "загрузи":
         if (s.link && !loaded.has(s.link)) say(s, `Заметка [[${s.link}]] не найдена`);
         const card = s.link && notes.has(s.link) ? readCard(notes.get(s.link)) : null;
         make(s, s.book ? { ...plain, book: true } : s.letters ? { ...plain, list: true } : card ? { field: { kind: "дословно", options: [] }, list: true, marks: card.marks } : plain);
         break;
+      case "достань":
+        needFile(s);
+        make(s, { ...plain, list: true, columns: s.fields ? s.fields.map((f) => ({ ...f, options: f.options ?? [] })) : PAIR, any: !s.fields, pair: true });
+        break;
+      case "повтори": {
+        const src = known.get(s.from[0]);
+        s.made = [];
+        if (s.to.name) s.to.n = steps.find((x) => x.n > s.n && x.name && resolve(s.to.name, [x.name]))?.n;
+        s.end = s.to.n;
+        if (!s.end || s.end > steps.length) say(s, s.to.name ? `Ниже нет шага, где появляется «${s.to.name}»` : `Шага ${s.to.n} нет, всего их ${steps.length}`);
+        else if (s.end <= s.n) say(s, "Повторять нечего: назовите шаг ниже этого");
+        else if (loop) say(s, "Повтор внутри повтора не помещается в один процесс. Вынесите внутренний в отдельный и позовите его строкой «Вызови»");
+        else if (src && !src.list) say(s, `«${s.from[0]}» это одно значение, повторять не для чего. Нужен список, таблица или письма`);
+        if (src && s.end > s.n && !loop) {
+          loop = { s, list: s.from[0], type: src };
+          known.delete(s.from[0]);
+          make(s, src.columns ? { ...src } : { ...plain, field: src.field ?? plain.field });
+        }
+        break;
+      }
+      case "отбери": {
+        const src = known.get(s.from[0]);
+        const cols = src?.columns && !src.any ? src.columns.map((f) => f.name) : null;
+        checkCols(s, src, s.where.tests.map((t) => t.col).filter(Boolean));
+        // Справа может стоять другая колонка или имя из процесса
+        for (const t of s.where.tests) if (t.other && !(cols && column(cols, t.other))) t.other = resolve(t.other, known.keys()) ?? t.other;
+        make(s, src?.columns || src?.list ? { ...src, list: true } : table);
+        break;
+      }
+      case "отсортируй": {
+        const src = known.get(s.from[0]);
+        if (s.by) checkCols(s, src, [s.by]);
+        s.name ??= s.from[0];
+        make(s, src?.columns || src?.list ? { ...src, list: true } : table);
+        break;
+      }
+      case "соедини":
+        needFile(s);
+        checkCols(s, known.get(s.from[0]), s.key);
+        make(s, table);
+        break;
+      case "заполни":
+      case "добавь":
+      case "сопоставь":
+        needFile(s);
+        if (s.op === "добавь" && known.has(s.from[0]) && !known.get(s.from[0]).columns) say(s, `«${s.from[0]}» это не таблица. Сначала: Достань поля [[${s.link}]] из «письмо» как «${s.from[0]}»`);
+        if (s.name) make(s, plain);
+        break;
       case "напиши":
-        if (s.cells && !s.from.some((f) => known.get(f)?.book)) say(s, "Не из чего выбирать ячейки. Сначала: Загрузи книгу как «книга»");
+        if (s.cells && !s.from.some((f) => known.get(f)?.book)) say(s, "Не из чего выбирать ячейки. Сначала: Достань книгу как «книга»");
         make(s, { field: s.field, list: s.list || s.each, columns: s.columns });
         break;
       case "вычеркни":
         s.name = s.from[0];
         make(s, known.get(s.name) ?? plain);
         break;
+      case "запомни":
+        break;
+      case "спроси":
+        make(s, s.options.length > 1 ? { field: { kind: "один из", options: s.options }, list: false } : plain);
+        break;
+      case "построй":
       case "собери":
         make(s, plain);
         break;
@@ -290,7 +438,9 @@ export function link(steps, { called = new Map(), loaded = new Set(), cards = ne
         const src = known.get(s.from[0]);
         const number = ["сумму", "наибольшее", "наименьшее", "среднее"].includes(s.count);
         if (s.cols) {
-          if (src && !src.columns) say(s, `«${s.from[0]}» это не таблица, столбцов в ней нет`);
+          // Материал и собранная таблица: какие там столбцы, видно только в работе
+          if (src?.any || steps.some((x) => x.op === "загрузи" && x.name === s.from[0])) s.late = true;
+          else if (src && !src.columns) say(s, `«${s.from[0]}» это не таблица, столбцов в ней нет`);
           else if (src) {
             const has = src.columns.map((f) => f.name);
             const fit = (n) => has.find((h) => root(h) === root(n) || akin(h, n));
@@ -359,13 +509,17 @@ export function link(steps, { called = new Map(), loaded = new Set(), cards = ne
         else if (s.how && s.how !== NUMBERS && a && (a.list || a.field.kind === "один из")) say(s, `«${s.what}» не число и не дата, ${s.how} не сравнить`);
     }
   }
+  if (loop) close();
+  const body = steps.filter((s) => s.op === "повтори" && s.end > s.n);
+  const inside = (b, n) => n > b.n && n <= b.end;
   for (const s of steps) {
     const to = s.on?.to ?? s.to;
-    if (!to || to.end) continue;
+    if (!to || to.end || s.op === "повтори") continue;
     const k = to.name && resolve(to.name, born.keys());
     if (to.name) to.n = k ? born.get(k) : null;
     if (!to.n || to.n > steps.length) say(s, to.name ? `Нет шага, где появляется «${to.name}»` : `Шага ${to.n} нет, всего их ${steps.length}`);
     else if (to.n === s.n) say(s, "Шаг переходит сам на себя");
+    else if (body.some((b) => inside(b, to.n) !== inside(b, s.n) && !(inside(b, s.n) && to.n === b.end + 1))) say(s, "Переход ведёт внутрь повтора или из него. Перейти можно внутри повтора или к концу: тогда начнётся следующая запись");
   }
   if (!steps.length) issues.push({ n: 0, row: 0, text: "В разделе «Ход» пока нет ни одной строки" });
   else if (!issues.length && !steps.some((s) => s.op === "сохрани")) issues.push({ n: 0, row: steps.at(-1).row, text: "Ничего не сохраняется. Добавьте в конец строку «Сохрани …»" });
@@ -376,6 +530,12 @@ export function link(steps, { called = new Map(), loaded = new Set(), cards = ne
   if (fields.length === 1 && fields[0].kind === "текст") fields[0].empty = false;
   return { issues: issues.sort((a, b) => a.n - b.n), gives: { fields, many: false, errors: [] } };
 }
+
+// Заметка с тоном: сначала правила словами, потом пары «Сухо: … / В тоне: …».
+export const toneOf = (md) => ({
+  rules: md.split(/^Сухо:/m)[0].replace(/^#+ .*$/gm, "").trim(),
+  pairs: [...md.matchAll(/^Сухо:\s*(.+)\nВ тоне:\s*(.+)$/gm)].map((m) => [m[1].trim(), m[2].trim()]).slice(0, 6),
+});
 
 // ---------- исполнение ----------
 // Обрыв связи останавливает весь прогон, а негодный ответ модели только этот документ.
@@ -396,11 +556,13 @@ const headed = (name, v) => {
   const title = `**${name[0].toUpperCase()}${name.slice(1)}**`;
   return `${title}\n${items.length ? items.map((x) => (items.length > 1 ? `- ${x.replace(/\n+/g, "\n  ")}` : x)).join("\n") : "ничего"}`;
 };
+const SUMS = /^(?:сложи|просуммируй|посчитай|подсчитай|сосчитай|вычисли)(?!\p{L})|(?<!\p{L})(?:общ\p{L}+\s+(?:стоимост|сумм|количеств)|(?:сумма|стоимость)\s+(?:всех|по\s+всем)|сколько\s+(?:всего|получ)|в\s+сумме)/iu;
+const LONG = 3; // документ длиннее стольких окон модели читаем по карте
 const LETTER = 1500; // по началу письма видно, о чём оно
 const REST = 5000; // столько знаков вызова roomOf() оставляет не материалу
 // Найденное место человек видит вместе с адресом
 // Чек-лист в Obsidian это строки с галочками, их можно отмечать прямо в ответе.
-const cited = (v, name = "") => (v.sum ? `${v.items[0]} _(${v.sum})_` : v.list && !v.columns && !v.at && /чек-?\s?лист/i.test(name) ? v.items.map((x) => `- [ ] ${x.replace(/^\s*(?:[-*]\s+)?(?:\[.?\]\s*)?/, "")}`).join("\n") : v.at && !v.names ? v.items.map((x, i) => (v.at[i] ? `${x} _(${v.at[i]})_` : x)).join("\n\n") : v.list && v.record ? v.items.map((x) => x.replace(/^- \*\*[^*\n]+:\*\*[ \t]*(?:\n|$)/gm, "").trim() || x).join("\n\n") : shown(v));
+const cited = (v, name = "") => (v.seen ? `${cited({ ...v, seen: null }, name)}\n\n_${v.seen}_`.trim() : v.sum ? `${v.items[0]} _(${v.sum})_` : v.list && !v.columns && !v.at && /чек-?\s?лист/i.test(name) ? v.items.map((x) => `- [ ] ${x.replace(/^\s*(?:[-*]\s+)?(?:\[.?\]\s*)?/, "")}`).join("\n") : v.at && !v.names ? v.items.map((x, i) => (v.at[i] ? `${x} _(${v.at[i]})_` : x)).join("\n\n") : v.list && v.record ? v.items.map((x) => x.replace(/^- \*\*[^*\n]+:\*\*[ \t]*(?:\n|$)/gm, "").trim() || x).join("\n\n") : shown(v));
 const ROWS = 40; // столько строк таблицы модель выписывает из одной части текста
 const cellSeen = (f, x, source) => (f.kind === "один из" ? true : f.kind === "дата" ? [...numbersOf(x)].some((n) => numbersOf(source).has(n)) : f.kind === "число" ? [...numbersOf(x)].every((n) => numbersOf(source).has(n)) : seenIn(x, source));
 const empty = (v) => !v || !v.items.some((x) => x.trim());
@@ -476,11 +638,25 @@ const RECKON_SPEC = (s) => `## Задача
 const MANY = 120; // столько «да» и «нет» помещается в один ответ
 const PLACES = { name: "места", kind: "текст", options: [], empty: true, max: 900, role: "" };
 
+// «Семнадцать» и «17» это одно число. Словами код читает только источник: лишняя цифра в ответе видна и так.
+const UNITS = [[/^од(ин|на|но|ного|ной|ному)$/, 1], [/^дв(а|е|ух|ум|умя)$/, 2], [/^тр(и|[её]х|[её]м|емя)$/, 3], [/^четыр(е|[её]х|[её]м|ьмя)$/, 4], [/^пят(ь|и|ью)$/, 5], [/^шест(ь|и|ью)$/, 6], [/^сем(ь|и|ью)$/, 7], [/^вос(емь|ьми|емью)$/, 8], [/^девят(ь|и|ью)$/, 9], [/^десят(ь|и|ью)$/, 10], [/^одиннадцат/, 11], [/^двенадцат/, 12], [/^тринадцат/, 13], [/^четырнадцат/, 14], [/^пятнадцат/, 15], [/^шестнадцат/, 16], [/^семнадцат/, 17], [/^восемнадцат/, 18], [/^девятнадцат/, 19], [/^двадцат(ь|и|ью)$/, 20], [/^тридцат(ь|и|ью)$/, 30], [/^сорока?$/, 40], [/^пят(ь|и)десят/, 50], [/^шест(ь|и)десят/, 60], [/^сем(ь|и)десят/, 70], [/^вос(емь|ьми)десят/, 80], [/^девяност/, 90], [/^ст[оа]$/, 100]];
+export const spelled = (s) => {
+  const out = new Set();
+  let last = 0;
+  for (const w of s.toLowerCase().match(/\p{L}+/gu) ?? []) {
+    const n = UNITS.find(([re]) => re.test(w))?.[1] ?? 0;
+    if (n) out.add(String(n));
+    if (n && last > n && last >= 20) out.add(String(last + n));
+    last = n ? (last >= 20 && last > n ? last + n : n) : 0;
+  }
+  return out;
+};
+
 // «1 400», «1400» и «1400,0» это одно число
 const numbersOf = (s) => new Set((s.replace(/(\d)[ \u00a0](?=\d{3}(?!\d))/g, "$1").match(/\d+(?:[.,:]\d+)*/g) ?? []).map((x) => x.replace(",", ".").replace(/^0+(?=\d)/, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")));
 
 // tools: call(процесс, работа), run(процесс, units) для «Вызови», files: ссылка -> текст, budget(шаг) сколько вызовов ещё можно
-export async function runText(proc, unit, { call, run, files = new Map(), stopped = () => false, budget = () => Infinity, room: space = roomOf(), spent = () => {}, tick = () => {}, live = () => {}, from = null, now = Date.now }) {
+export async function runText(proc, unit, { call, run, files = new Map(), blobs = new Map(), write = null, picture = null, memory = null, recall = null, asked = new Map(), stopped = () => false, budget = () => Infinity, room: space = roomOf(), spent = () => {}, tick = () => {}, live = () => {}, from = null, now = Date.now }) {
   const { steps, rules, context = [], cards = new Map(), demands = [], goal = "" } = proc.text;
   const mem = new Map(context.map((d) => [d.name, { items: [d.text], list: false }]));
   const always = context.map((d) => d.name); // то, что лора держит в контексте каждого вызова
@@ -498,19 +674,19 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
     mem.set(name, old?.box ? { ...old, items: [...old.items, ...v.items.filter((x) => x.trim())], list: true } : v);
   };
   const skill = (s) => (s.skills ?? []).map((k) => cards.get(k)).filter(Boolean).map((c) => `## Навык «${c.name}»\n${c.text.slice(0, CARD)}`).join("\n\n");
-  const ask = async (s, contract, spec, job, role = ROLE.write) => {
+  const ask = async (s, contract, spec, job, role = ROLE.write, more = {}) => {
     spent(s.n);
     const know = role === ROLE.squeeze ? "" : skill(s);
     if (know) spec += `\n\n${know}`;
     const t0 = now();
-    const seen = { role, ms: 0, tries: 0, tokens: 0, input: job.input, spec, answer: null, errors: [] };
+    const seen = { role, ms: 0, tries: 0, tokens: 0, input: job.input, spec: spec || job.own?.user || "", answer: null, errors: [] };
     entry?.calls.push(seen);
     tick(s.n);
-    const res = await fatal(call)({ name: `${proc.name}, шаг ${s.n}`, role, contract, own: job.own, spec: `${spec}${rules ? `\n\n## Правила\n${rules}` : ""}`, needs: [], forms: [] }, job);
+    const res = await fatal(call)({ name: `${proc.name}, шаг ${s.n}`, role, contract, own: job.own, spec: `${spec}${rules ? `\n\n## Правила\n${rules}` : ""}`, needs: [], forms: [], ...more }, job);
     Object.assign(seen, { ms: now() - t0, tries: res.tries ?? 1, tokens: res.tokens ?? 0, answer: res.answer, errors: res.errors });
     // Очищено поле, которое может быть пустым: работаем дальше, но говорим об этом.
-    if (res.errors.length && !(res.cleared && contract && res.cleared.every((n) => contract.fields.find((f) => f.name === n)?.empty))) throw new Error(res.errors[0]);
-    if (res.errors.length) notes.push(...res.errors);
+    if (res.errors.length && !job.own?.keep && !(res.cleared && contract && res.cleared.every((n) => contract.fields.find((f) => f.name === n)?.empty))) throw new Error(res.errors[0]);
+    if (res.errors.length && !job.own?.keep) notes.push(...res.errors);
     return res.answer;
   };
   // Модель называет номера мест, собирает их код. Ничего не теряется молча: видно, сколько взято из скольких.
@@ -544,6 +720,88 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
       for (const p of [...got, ...twins(q, list, got)]) all.add(p.id);
     }
     return list.filter((p) => all.has(p.id));
+  };
+  // Заполняя таблицу, модель часто оставляет выбор из списка пустым. Тогда спрашиваем только о нём, строгим выбором на каждую строку.
+  const UNSAID = "не сказано";
+  const settleChoices = async (s, rows, text) => {
+    for (const f of s.columns.filter((x) => x.kind === "один из")) {
+      const bare = rows.map((r, i) => ({ r, i: String(i + 1) })).filter((x) => !x.r[f.name]?.trim()).slice(0, ROWS);
+      if (!bare.length || !text.trim() || text.length > space || stopped() || budget(s.n) < 1) continue;
+      const enums = [...f.options, UNSAID];
+      const user = `## Задача\n${s.text}\n\n<материал>\n${text}\n</материал>\n\nТаблица по этому материалу уже составлена, в ней пропущена колонка «${f.name}»:\n${bare.map(({ r, i }) => `[${i}] ${s.columns.filter((c) => c !== f && r[c.name]?.trim()).map((c) => `${c.name}: ${r[c.name]}`).join("; ")}`).join("\n")}\n\nДля каждого номера выбери «${f.name}»: ${enums.join(", ")}. «${UNSAID}» только если из материала этого совсем не понять.`;
+      const a = await ask(s, null, user, { input: "", own: { user, schema: { type: "object", additionalProperties: false, required: bare.map((x) => x.i), properties: Object.fromEntries(bare.map((x) => [x.i, { type: "string", enum: enums }])) }, check: (v) => (bare.every((x) => enums.includes(v?.[x.i])) ? [] : ["не про каждую строку есть ответ"]), keep: true } }, ROLE.squeeze);
+      for (const { r, i } of bare) if (f.options.includes(a?.[i])) r[f.name] = a[i];
+    }
+  };
+  // Карта длинного документа. Ответы модели помним: документ не менялся, значит, второй раз спрашивать не о чем.
+  const mapOf = (v) => {
+    const m = buildMap(shown(v), v.file || unit.name);
+    if (v.where) for (const p of m.places) if (v.where[p.line - 1]) p.where = v.where[p.line - 1];
+    return m;
+  };
+  const mapAsk = async (s) => {
+    const old = (await recall?.open()) ?? new Map();
+    let fresh = 0;
+    let ms = 0;
+    const save = async () => fresh && recall?.save(old);
+    const ask1 = async (c) => {
+      const key = hash(`${c.system}\n${c.user}\n${JSON.stringify(c.schema)}`);
+      const lasting = !/^(слова|отбор|шире)$/.test(c.id); // помним то, что сказано о самом документе, а не ответы на вопрос
+      if (lasting && old.has(key)) return old.get(key);
+      if (stopped() || budget(s.n) < 1) return void skipped++;
+      const t0 = now();
+      const a = await ask(s, null, c.user, { input: "", own: { system: c.system, user: c.user, schema: c.schema, check: c.check, keep: true } }, ROLE.squeeze);
+      ms += now() - t0;
+      if (!a || c.check(a).length) return null;
+      if (lasting) old.set(key, a);
+      if (++fresh % 10 === 0) await save();
+      return a;
+    };
+    // Оценка времени честная только после нескольких ответов
+    const step = (done, total) => {
+      const left = fresh > 2 ? Math.ceil(((total - done) * ms) / fresh / 60_000) : 0;
+      entry.going = `вопрос ${done} из ${total}${left ? `, осталось примерно ${left} мин` : ""}`;
+      tick(s.n);
+    };
+    return { ask: ask1, save, step };
+  };
+  // Сначала места, похожие по словам, потом всё, что их меняет или с ними спорит. Подряд весь документ читаем, когда он невелик или человек попросил.
+  const byMap = async (s, src, asks) => {
+    const m = src.map ?? mapOf(src);
+    const { ask: ask1, save, step } = await mapAsk(s);
+    const deep = entry.deep || m.chars < 80_000;
+    const spots = new Map();
+    const told = [];
+    const maybe = new Set();
+    let read = 0;
+    let lost = 0;
+    for (const q of asks) {
+      const a = await answerBy(m, q, ask1, { deep, step });
+      read = Math.max(read, a.read);
+      const at = (id) => addressOf(m.places[id - 1]);
+      for (const n of a.now) {
+        const path = n.steps.map((x) => `${x.value} (${at(x.place)})`).join(" → ");
+        if (n.value) told.push({ text: `${n.open ? "По найденным изменениям" : "Сейчас действует"}: ${n.value.replace(/\.$/, "")}. Как менялось: ${path}.${n.open ? " Рядом есть место, похожее на ещё одно изменение, посмотрите сами." : ""}`, where: "посчитал код" });
+        else notes.push(`итог изменений код не посчитал, посмотрите сами: ${path}`);
+      }
+      for (const d of a.disputes) told.push({ text: `В документе об этом сказано по-разному: ${d.places.map(at).join(" и ")}.`, where: "противоречие" });
+      a.places.forEach((id) => spots.set(id, m.places[id - 1]));
+      a.maybe.forEach((id) => maybe.add(id));
+      if (!a.places.length) {
+        lost++;
+        if (asks.length > 1) notes.push(`«${q}»: мест не нашлось`);
+      }
+      if (a.unknown.length && !a.places.length) notes.push(`в документе нет слов: ${a.unknown.join(", ")}`);
+    }
+    await save();
+    const got = [...spots.values()].sort((a, b) => a.id - b.id);
+    for (const id of maybe) if (!spots.has(id)) got.push({ ...m.places[id - 1], head: `возможно, здесь: ${m.places[id - 1].head}`.replace(/: $/, "") });
+    const seen = `прочитано мест: ${deep && lost ? m.places.length : read} из ${m.places.length}`;
+    notes.push(`${seen}, остальные отсеяны по словам`.replace(/^(прочитано мест: (\d+) из \2),.*/, "$1"));
+    // Прочитать всё это десятки вызовов, поэтому решает человек
+    if (lost && !deep) entry.more = `Прочитать весь документ подряд, вопросов к модели: ${Math.ceil(m.chars / 8000)}`;
+    const all = [...told.map((x, i) => ({ id: -1 - i, line: 0, head: "", ...x })), ...got];
+    return { items: all.map((p) => p.text), at: all.map(addressOf), spots: all, list: true, seen, of: spots.size ? s.from[0] : null };
   };
   // Самые нужные по порядку важности, а на место их возвращает код: как стояло у автора.
   const best = async (s, list, few, question) => {
@@ -580,7 +838,9 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
     return fit.map((p) => (p.head ? `${p.head}: ${p.text}` : p.text)).join("\n");
   };
   // Второстепенные источники целиком, если влезают, иначе только нужные места.
-  const rest = async (s, names, about, taken, question) => Promise.all(names.filter((n) => !empty(mem.get(n))).map(async (n, _, all) => {
+  // Места по карте уже выбраны из длинного документа, второй раз его не перечитываем.
+  const chosenFrom = (s, n) => s.from.some((k) => mem.get(k)?.of === n) && shown(mem.get(n)).length > space;
+  const rest = async (s, names, about, taken, question) => Promise.all(names.filter((n) => !empty(mem.get(n)) && !chosenFrom(s, n)).map(async (n, _, all) => {
     const text = shown(mem.get(n));
     const room = Math.floor(Math.max(1200, space - taken - skill(s).length) / all.length);
     if (text.length <= room) return `«${n}»:\n${text}`;
@@ -750,9 +1010,80 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
     return none;
   };
 
+  const fileOf = (link) => {
+    const f = blobs.get(link);
+    if (!f) throw new Error(`Файл [[${link}]] не найден`);
+    return f;
+  };
+  // Любое место процесса как таблица: своя, из книги, из csv или список в одну колонку
+  const sheetOf = async (src) => {
+    const t = await readTable(src.bytes ?? src, { name: src.name });
+    return { columns: t.head, rows: t.rows.map((r) => Object.fromEntries(t.head.map((h) => [h, plainValue(r.v[h])]))) };
+  };
+  const tableIn = async (name) => {
+    const v = mem.get(name) ?? { items: [] };
+    if (v.columns) {
+      const rows = recordsOf(v);
+      return { columns: rows === v.rows ? v.columns.map((f) => f.name) : [...new Set(rows.flatMap(Object.keys))], rows };
+    }
+    if (v.list) return { columns: [name], rows: v.items.map((x) => ({ [name]: x })), one: true };
+    const [book] = [...(unit.books ?? [])];
+    const text = shown(v);
+    const own = tableRows(text, true);
+    if (own.length > 1) return { columns: own[0], rows: own.slice(1).map((r) => Object.fromEntries(own[0].map((h, i) => [h, r[i] ?? ""]))) };
+    return sheetOf(book && v.items[0] === unit.text ? { name: book[0], bytes: book[1] } : { name: v.file ?? unit.name, text });
+  };
+  const putTable = (name, { columns, one }, rows) => {
+    if (one) return put(name, { items: rows.map((r) => r[columns[0]]), list: true });
+    put(name, { items: rows.map((r) => columns.map((c) => cell(r[c])).join(" | ")), list: true, columns: columns.map((c) => ({ name: c, kind: "текст", options: [] })), rows });
+  };
+  // Повтор: сейчас идёт запись turn.i, готовое по каждой копится в turn.got
+  let turn = null;
+  const begin = () => {
+    for (const k of turn.s.made) {
+      mem.delete(k);
+      remarks.delete(k);
+    }
+    loops.clear();
+    mem.set(turn.s.name, turn.list[turn.i]);
+    turn.base = errors.length;
+  };
+  const gather = (all) => {
+    const outs = all.flatMap((v) => v.outs ?? (v.out ? [v.out] : []));
+    if (all.length && all.every((v) => v.columns)) {
+      const rows = all.flatMap(recordsOf);
+      const columns = [...new Set(rows.flatMap(Object.keys))].map((name) => all.flatMap((v) => v.columns).find((f) => f.name === name) ?? { name, kind: "текст", options: [] });
+      return { items: rows.map((r) => columns.map((f) => cell(r[f.name])).join(" | ")), list: true, columns, rows };
+    }
+    return { items: all.flatMap((v) => v.items).filter((x) => x.trim()), list: true, ...(outs.length && { outs }) };
+  };
+  // Куда идти после шага. Вышли за край повтора, значит эта запись готова.
+  const next = (n) => {
+    if (!turn || (n > turn.s.n && n <= turn.s.end)) return n;
+    for (const k of turn.s.made) if (mem.has(k)) turn.got.set(k, [...(turn.got.get(k) ?? []), mem.get(k)]);
+    turn = { ...turn, i: turn.i + 1 };
+    if (turn.i < turn.list.length) {
+      begin();
+      return turn.s.n + 1;
+    }
+    const { s, got } = turn;
+    turn = null;
+    mem.delete(s.name);
+    for (const k of s.made) {
+      const v = gather(got.get(k) ?? []);
+      mem.set(k, v);
+      if (saved.has(low(k))) saved.set(low(k), v);
+    }
+    return s.end + 1;
+  };
   const cellAsk = (s) => (contract, spec, input) => ask(s, contract, spec, { input });
   const todo = {
     async загрузи(s) {
+      if (s.memory) {
+        const text = (await memory?.get(s.memory)) ?? "";
+        if (!text.trim()) notes.push(memory ? "память пока пустая" : "на проверке память пустая");
+        return put(s.name, { items: [text.trim()], list: false });
+      }
       if (s.book) return put(s.name, await bookOf(unit));
       if (s.letters) {
         put(s.name, { items: unpacked(unit.text, s.name), list: true, letters: true });
@@ -768,6 +1099,115 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
         notes.push(say);
         if (d.важно) errors.push(`проверьте в документе: ${say}`);
       }
+    },
+    async достань(s) {
+      const text = shown(mem.get(s.from[0]) ?? { items: [""] });
+      if (!text.trim()) return put(s.name, { items: [], list: true, columns: PAIR, rows: [] });
+      const rows = await readFields(s.link ? fileOf(s.link) : namedFields(s.fields), async (contract, spec) => ask(s, contract, spec, { input: text.length <= space ? text : await squeeze(s, text, contract.fields.map((f) => f.name).join(", "), space) }), { source: text, notes, errors, seen: seenIn });
+      // Список под чертами в одной ячейке читается через «;»: так его поймут и глаз, и отправка
+      for (const r of rows) if (/^\s*[-•]\s/.test(r.значение) && /\n\s*[-•]\s/.test(r.значение)) r.значение = r.значение.split(/\n?\s*[-•]\s+/).map((x) => x.trim()).filter(Boolean).join("; ");
+      return put(s.name, { items: rows.map((r) => `${cell(r.поле)} | ${cell(r.значение)}`), list: true, columns: PAIR, rows });
+    },
+    повтори(s) {
+      const v = mem.get(s.from[0]) ?? { items: [] };
+      const list = v.columns ? v.rows.map((r, i) => ({ items: [v.items[i]], list: true, columns: v.columns, rows: [r] })) : v.items.filter((x) => x.trim()).map((x) => ({ items: [x], list: false }));
+      if (!list.length) return { said: "записей нет", to: s.end + 1 };
+      turn = { s, list, i: 0, base: 0, got: new Map() };
+      begin();
+      return { said: `записей: ${list.length}` };
+    },
+    async отбери(s) {
+      const t = await tableIn(s.from[0]);
+      const { rows, odd } = filterRows(t.rows, s.where, { given: (n) => (mem.has(n) ? mem.get(n).items.join(" ") : undefined), today: new Date(now() > 1e11 ? now() : Date.now()) });
+      if (odd.length) errors.push(`не удалось сравнить строк: ${odd.length}. ${odd.slice(0, 3).map((o) => `Строка ${o.row}: ${o.why}`).join("; ")}`);
+      notes.push(`подошло: ${rows.length} из ${t.rows.length}`);
+      putTable(s.name, t, rows);
+    },
+    async отсортируй(s) {
+      const t = await tableIn(s.from[0]);
+      const { rows, as } = sortRows(t.rows, s.by, { down: s.down, first: s.first });
+      notes.push(`сравнил как ${as}`);
+      putTable(s.name, t, rows);
+    },
+    async соедини(s) {
+      const names = [s.from[0], s.link ? fileOf(s.link).name.replace(/\.\w+$/, "") : s.from[1]];
+      const a = await tableIn(s.from[0]);
+      const b = s.link ? await sheetOf(fileOf(s.link)) : await tableIn(s.from[1]);
+      const r = joinRows(a.rows, b.rows, s.key, names);
+      if (r.alone) notes.push(`без пары в «${names[1]}»: ${r.alone}`);
+      if (r.twice.length) errors.push(`в «${names[1]}» несколько строк с одним ключом, взяты все: ${r.twice.slice(0, 5).join(", ")}`);
+      putTable(s.name, { columns: r.columns }, r.rows);
+    },
+    async заполни(s) {
+      const r = await fillFile(fileOf(s.link), mem.get(s.from[0])?.rows ?? []);
+      notes.push(...r.notes);
+      if (r.missing.length) errors.push(`не заполнено: ${r.missing.join(", ")}`);
+      put(s.name, { items: [`${r.name}: заполнено полей ${r.full}${r.missing.length ? `, пусто: ${r.missing.join(", ")}` : ""}`], list: false, out: { name: r.name, bytes: r.bytes } });
+    },
+    async запомни(s) {
+      const v = mem.get(s.from[0]) ?? { items: [] };
+      if (errors.length > (turn?.base ?? 0)) return { said: "не запомнено: сначала проверьте замечания" };
+      if (empty(v)) return { said: "запоминать нечего" };
+      if (!memory) return { said: "запомню при настоящем запуске, это проверка" };
+      const added = await memory.add(s.memory, { items: v.items, ...(v.columns && { rows: recordsOf(v) }) });
+      return { said: added ? `в памяти «${s.memory}» новое: ${added}` : "это уже есть в памяти" };
+    },
+    спроси(s) {
+      const said = asked.get(low(s.name))?.trim();
+      if (!said) throw new Error(`нет ответа на вопрос «${s.text}»`);
+      put(s.name, { items: [said], list: false });
+    },
+    async построй(s) {
+      const text = shown(mem.get(s.from[0]) ?? { items: [""] });
+      if (!text.trim()) return put(s.name, { items: [""], list: false });
+      if (s.map) {
+        const m = mapOf(mem.get(s.from[0]));
+        const { ask: ask1, save, step } = await mapAsk(s);
+        step(0, callsOf(m));
+        await judgeMap(m, ask1, step);
+        await save();
+        if (stopped() || skipped) notes.push("карта неполная: не на все вопросы получен ответ");
+        const n = (type) => m.findings.filter((f) => (f.type === "противоречие") === type).length;
+        notes.push(`разделов: ${m.sections.length}, мест: ${m.places.length}. Ошибок: ${n(false)}, противоречий: ${n(true)}, изменений: ${m.changes.length}, посмотреть самим: ${m.doubts.length}`);
+        return put(s.name, { items: [mapMd(m).trim()], list: false, map: m });
+      }
+      const tell = (doubts) => doubts.forEach((d) => (d.важно ? errors : notes).push([d.где, d.что].filter(Boolean).join(": ")));
+      if (s.slides) {
+        const { md, doubts } = await compose((own) => (stopped() || budget(s.n) < 1 ? null : ask(s, null, own.user, { input: "", own: { ...own, keep: true } }, ROLE.write)), text, { name: unit.name, wish: s.text, theme: s.text.match(/(?:тема|цвета?)\s*:?\s*(\p{L}+)/iu)?.[1].toLowerCase() });
+        tell(doubts);
+        return put(s.name, { items: [md.trim()], list: false });
+      }
+      const deck = parseSlides(text);
+      const images = new Map();
+      for (const name of deck.slides.flatMap((x) => x.images)) if (picture) images.set(name, await picture(name));
+      const { bytes, count, doubts } = await makePptx(deck, { images: new Map([...images].filter(([, b]) => b)) });
+      tell(doubts);
+      put(s.name, { items: [`Слайдов: ${count}\n\n${deck.slides.map((x, i) => `${i + 1}. ${x.title || x.kind}`).join("\n")}`], list: false, out: { name: `${s.name}.pptx`, bytes } });
+    },
+    async добавь(s) {
+      const records = recordsOf(mem.get(s.from[0]) ?? {});
+      if (!records.some((r) => Object.values(r).some((x) => String(x ?? "").trim()))) return { said: "добавлять нечего" };
+      // Сомнительное в чужую таблицу не пишем: человек поправит шаг и продолжит
+      if (errors.length > (turn?.base ?? 0)) {
+        errors.push(`в «${fileOf(s.link).name}» ничего не добавлено, сначала проверьте замечания`);
+        return { said: "не добавлено: есть замечания" };
+      }
+      const r = write ? await write(s.link, (file) => addRows(file, records, s.key)) : await addRows(fileOf(s.link), records, s.key);
+      errors.push(...r.doubts);
+      return { said: `${r.said.join(". ")}${write || !r.added ? "" : ". Это проверка, в файл не записано"}` };
+    },
+    async сопоставь(s) {
+      const side = (n) => {
+        const v = mem.get(n);
+        if (v?.rows) return { rows: v.rows };
+        const [book] = [...(unit.books ?? [])];
+        return book && v?.items[0] === unit.text ? { name: book[0], bytes: book[1] } : { name: v?.file ?? n, text: shown(v ?? { items: [""] }) };
+      };
+      const b = s.link ? fileOf(s.link) : side(s.from[1]);
+      const r = await compareTables(side(s.from[0]), b, s.key, [s.from[0], s.link ? b.name.replace(/\.\w+$/, "") : s.from[1]]);
+      const columns = r.columns.map((name) => ({ name, kind: "текст", options: [] }));
+      notes.push(`расхождений: ${r.rows.length}`);
+      put(s.name, { items: [[r.say, r.rows.length ? tableOf({ columns, rows: r.rows }) : ""].filter(Boolean).join("\n\n")], list: false });
     },
     async пересчитай(s) {
       const v = recount(mem.get(s.from[0]), mem.get(s.from[1])?.items ?? []);
@@ -795,6 +1235,11 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
       const c = s.columns ? { fields: s.columns, many: true, most: ROWS, errors: [] } : { fields: [{ ...s.field, name: "ответ" }], many: s.list, errors: [] };
       const remark = remarks.get(s.name);
       const spec = `${goal ? `## Ради чего вся работа\n${goal}\nТвой шаг только один из многих, делай только его.\n\n` : ""}## Задача\nНапиши «${s.name}»: ${s.text}${/[.!?…]$/.test(s.text) ? "" : "."}${s.columns ? `\nОдна запись это одна строка таблицы. Если у чего-то одного несколько частей, например в покупке три товара, на каждую часть своя запись, а общее повтори. Поле, о котором в тексте не сказано, оставь пустым. Выпиши все записи до последней.` : ""}${remark ? `\n\nПрошлая версия не прошла проверку: ${remark.why.at(-1)}\nИсправь именно это.${remark.why.length > 1 ? `\nРаньше уже не подошло: ${remark.why.slice(0, -1).join("; ")}` : ""}\n\nПрошлая версия:\n${remark.was.slice(0, 1500)}` : ""}`;
+      if (s.tone && src && !empty(mem.get(s.tone))) {
+        const t = toneOf(shown(mem.get(s.tone)));
+        const said = await ask(s, { ...c, fields: [{ ...s.field, name: "в тоне" }] }, `## Тон\n${t.rules}\n\n## Задача\n${s.text}${remark ? `\nВ прошлый раз не подошло: ${remark.why.at(-1)}` : ""}`, { input: shown(src) }, ROLE.write, { tone: t });
+        return put(s.name, { items: [said["в тоне"]], list: false });
+      }
       const size = src ? shown(src).length : 0;
       const whole = !s.list && !s.each && size <= space - (others.length + always.length ? 1200 : 0);
       const extra = await rest(s, [...others, ...always], `${s.text} ${src ? shown(src).slice(0, 1500) : ""}`, whole ? size : PART, src && size <= 600 ? shown(src) : "");
@@ -823,7 +1268,7 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
           }
           const job = { input: wrap(p.text), form: extra.length ? undefined : p.form, n: i + 1, of: parts.length };
           // В длинном тексте ответ собирается из далёких мест, и сказанное в начале потом меняется. Сначала модель выписывает места, потом отвечает.
-          const far = !s.list && (p.text.length > PART || src?.at?.length > 1);
+          const far = !s.list && (p.text.length > PART || (!record && src?.at?.length > 1));
           const { места, ...answer } = await ask(s, far ? { ...c, fields: [PLACES, ...c.fields] } : c, far ? `${spec}\n\nВ поле «места» по порядку выпиши всё, что относится к задаче, и отметь, что из этого потом изменилось. Ответ давай по последнему положению дел.` : spec, job);
           answers.push(answer);
         }
@@ -844,6 +1289,7 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
           const id = JSON.stringify(s.columns.map((f) => low(r[f.name] ?? "")));
           return s.columns.some((f) => r[f.name]?.trim()) && !seen.has(id) && seen.add(id);
         });
+        await settleChoices(s, rows, text);
         // Чего в исходном тексте не видно, код называет сам: модель могла вписать от себя.
         const all = s.from.map((n) => mem.get(n)).filter((v) => !empty(v)).map(shown).join("\n");
         const odd = all ? rows.flatMap((r, i) => s.columns.filter((f) => r[f.name]?.trim() && !cellSeen(f, r[f.name], all)).map((f) => `строка ${i + 1}, ${f.name}: «${r[f.name].slice(0, 40)}»`)) : [];
@@ -884,6 +1330,7 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
       const src = mem.get(s.from[0]);
       if (empty(src)) return put(s.name, { items: [], list: true });
       const question = s.from[1] ? shown(mem.get(s.from[1]) ?? { items: [""] }).slice(0, 600) : "";
+      if (src.map) return put(s.name, await byMap(s, src, question ? questionsOf(question) : [s.text]));
       const few = s.words || s.where ? null : fewOf(s.text);
       // Сам вопрос, если он записан в том же тексте, ответом не считается.
       // Письмо выбирают целиком: показываем модели начало, а берём всё.
@@ -894,6 +1341,8 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
         return put(s.name, { items: got.map((p) => src.items[p.id - 1]), list: true, letters: true });
       }
       const list = (few ? paragraphs(src.items.join("\n\n"), src.file ?? "") : spotsOf(src)).filter((p) => !question || low(p.text) !== low(question));
+      // Длинный документ с вопросом ищем по карте: так видно и то, что изменили в другой главе
+      if (question && !src.spots && !src.columns && !few && !s.where && windows(list, space).length > LONG) return put(s.name, await byMap(s, src, questionsOf(question)));
       const got = s.where ? byMarks(list, s.where) : s.words ? withWords(list, s.words) : few ? await best(s, list, few, question.slice(0, 300)) : await pick(s, list, s.text, question);
       notes.push(`взято мест: ${got.length} из ${list.length}`);
       put(s.name, { items: got.map((p) => p.text), at: got.map(addressOf), spots: got, list: true });
@@ -941,7 +1390,13 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
     async посчитай(s) {
       if (s.diff) return put(s.name, { items: [answerOf(mem.get(s.from[0]), mem.get(s.from[1])?.items ?? [])], list: false });
       if (s.cols) {
-        const { list, items, lost } = countRows(mem.get(s.from[0])?.rows ?? [], s.cols);
+        const t = s.late ? await tableIn(s.from[0]) : { rows: mem.get(s.from[0])?.rows ?? [] };
+        const at = (n) => {
+          const c = s.late && t.rows.length ? column(t.columns, n) : n;
+          if (!c) throw new Error(`в «${s.from[0]}» нет столбца «${n}». Есть: ${t.columns.join(", ")}`);
+          return c;
+        };
+        const { list, items, lost } = countRows(t.rows, { ...s.cols, by: s.cols.by && at(s.cols.by), expr: s.cols.expr.replace(/[«"]([^»"]+)[»"]/g, (x, n) => `«${at(n.trim())}»`) });
         if (lost.length) errors.push(`шаг ${s.n}: в ${lost.length} строках нет числа, они не посчитаны`);
         return put(s.name, { items, list });
       }
@@ -985,7 +1440,8 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
       const b = s.other ? shown(mem.get(s.other) ?? { items: [""] }) : low(s.with) === "пусто" ? "" : s.with;
       let ok = low(a) === low(b);
       if (s.how === NUMBERS) {
-        const extra = [...numbersOf(a)].filter((x) => !numbersOf(b).has(x));
+        const known = new Set([...numbersOf(b), ...spelled(b)]);
+        const extra = [...numbersOf(a)].filter((x) => !known.has(x));
         return judge(s, !extra.length, extra.length ? `чисел ${extra.join(", ")} нет в «${s.with}»` : "все числа на месте");
       }
       if (s.how) {
@@ -1000,7 +1456,10 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
     перейди: (s) => ({ to: go(s, s.to) }),
     // Сам ничего не отправляет: готовит сообщение, а «да» скажет человек.
     отправь(s) {
-      const text = shown(mem.get(s.what) ?? { items: [""] }).trim();
+      const v = mem.get(s.what);
+      // Одна карточка уходит строками «номер: 103»: в чате таблица из черт не читается
+      const card = v?.rows?.length && v.columns === PAIR;
+      const text = (card ? v.rows.map((r) => `${cell(r.поле).replaceAll("\\|", "|")}: ${cell(r.значение).replaceAll("\\|", "|")}`).join("\n") : shown(v ?? { items: [""] })).trim();
       if (!text) return { said: "отправлять нечего" };
       posts.push({ n: s.n, place: s.place, text });
       return { said: `готово к отправке в «${s.place}», ждёт вашего «да»` };
@@ -1065,10 +1524,15 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
   // Продолжение с исправленного места: всё до него берётся из прошлой трассировки как есть.
   if (from) {
     const old = from.log[from.at];
-    const state = old.after ?? from.log[from.at - 1]?.after ?? { mem: new Map(), saved: new Map() };
+    const state = (!from.deep && old.after) ?? from.log[from.at - 1]?.after ?? { mem: new Map(), saved: new Map() };
     log.push(...from.log.slice(0, from.at));
     for (const [k, v] of state.mem) mem.set(k, v);
     for (const [k, v] of state.saved) saved.set(k, v);
+    if (state.turn) turn = { ...state.turn, got: new Map(state.turn.got) };
+    first = old.n;
+  }
+  if (from && !from.deep) {
+    const old = from.log[from.at];
     const s = steps[old.n - 1];
     const many = mem.get(s.name)?.list ?? (s.list || s.each || s.op === "найди" || false);
     const cols = mem.get(s.name)?.columns;
@@ -1077,11 +1541,13 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
       mem.set(s.name, { items: rows.map((r) => cols.map((f) => cell(r[f.name])).join(" | ")), list: true, columns: cols, rows });
     } else mem.set(s.name, { ...mem.get(s.name), list: many, items: many ? from.value.split("\n").map((x) => x.replace(/^- /, "").trim()).filter(Boolean) : [from.value.trim()], at: undefined });
     log.push({ ...old, said: from.value.trim(), bad: false, fixed: true, after: { mem: new Map(mem), saved: new Map(saved) } });
-    first = old.n + 1;
+    first = next(old.n + 1);
   }
   for (let n = first; n <= steps.length && !stopped(); ) {
     const s = steps[n - 1];
-    entry = { n, text: s.raw, said: "", rung: rungOf(s), calls: [], ms: null };
+    const round = turn && `${turn.s.name} ${turn.i + 1} из ${turn.list.length}`;
+    const errs = errors.length;
+    entry = { n, text: s.raw, ...(round && { round }), said: "", rung: rungOf(s), calls: [], ms: null, ...(from?.deep && n === first && log.length === from.at && { deep: true }) };
     const t0 = (entry.begun = now());
     log.push(entry);
     tick(n);
@@ -1093,14 +1559,18 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
       entry.said = all.slice(0, 1500);
       if (all.length > 1500) entry.full = all;
       if (notes.length) entry.note = notes.join("; ");
-      entry.after = { mem: new Map(mem), saved: new Map(saved) };
-      n = res?.to ?? n + 1;
+      entry.after = { mem: new Map(mem), saved: new Map(saved), turn: turn && { ...turn, got: new Map(turn.got) } };
+      if (round) for (let k = errs; k < errors.length; k++) errors[k] = `${round}: ${errors[k]}`;
+      n = next(res?.to ?? n + 1);
     } catch (e) {
       if (e.fatal) throw e;
       entry.said = e.message;
       entry.bad = true;
-      errors.push(`шаг ${n}: ${e.message}`);
-      break;
+      if (round) for (let k = errs; k < errors.length; k++) errors[k] = `${round}: ${errors[k]}`;
+      errors.push(`${round ? `${round}, ` : ""}шаг ${n}: ${e.message}`);
+      // Одна запись не получилась, остальные идут дальше
+      if (!round) break;
+      n = next(Infinity);
     } finally {
       entry.ms = now() - t0;
       tick(s.n);
@@ -1111,6 +1581,7 @@ export async function runText(proc, unit, { call, run, files = new Map(), stoppe
   const only = fields.length === 1 && saved.get(fields[0].name);
   const books = [];
   for (const v of saved.values()) if (v.book) books.push({ name: v.book.name, bytes: await v.file() });
+  for (const v of saved.values()) if (v.out || v.outs) books.push(...(v.outs ?? [v.out]));
   const units = only?.list ? only.items.map((text, i) => ({ name: `${unit.name}, ${i + 1}`, text, record: true })) : answer ? answerUnits(proc.contract, unit.name, answer) : [];
   return { answer, units: units.filter((u) => u.text.trim()), errors, log, skipped, books, posts };
 }
@@ -1120,7 +1591,7 @@ export function answerText(c, answer) {
   if (!answer) return "_Ответа нет._";
   const has = c.fields.filter((f) => String(answer[f.name] ?? "").trim());
   if (!has.length) return "_Пусто._";
-  return has.length === 1 && c.fields.length === 1 ? answer[has[0].name] : has.map((f) => `**${f.name}**\n\n${answer[f.name]}`).join("\n\n");
+  return has.length === 1 && c.fields.length === 1 ? answer[has[0].name] : has.map((f) => `**${f.title ?? f.name}**\n\n${answer[f.name]}`).join("\n\n");
 }
 
 // ---------- раскраска ----------
@@ -1165,7 +1636,7 @@ export function fitted(example, text, row) {
 export function insert(text, row, line) {
   const rows = text.split("\n");
   const before = stepLines(rows.slice(0, row).join("\n")).length;
-  const shift = (l) => l.replace(/(к шагу\s+)(\d+)/gi, (all, a, n) => (Number(n) > before ? a + (Number(n) + 1) : all));
+  const shift = (l) => l.replace(/((?:к шагу|до шага)\s+)(\d+)/gi, (all, a, n) => (Number(n) > before ? a + (Number(n) + 1) : all));
   const out = [...rows.slice(0, row).map(shift), line, ...rows.slice(row).map(shift)].filter((l) => l.trim());
   let n = 0;
   return out.map((l) => (!l.trim() || (/^\s{2,}\S/.test(l) && !/^\s*(\d+[.)]|[-*])\s/.test(l)) ? l : `${++n}. ${l.trim().replace(/^(\d+[.)]|[-*])\s+/, "")}`)).join("\n");

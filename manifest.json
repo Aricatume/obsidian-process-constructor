@@ -1,7 +1,7 @@
 {
   "id": "process-constructor",
   "name": "Конструктор процессов",
-  "version": "0.7.6",
+  "version": "0.7.11",
   "minAppVersion": "1.11.4",
   "description": "Собирает и прогоняет процессы для локальной модели.",
   "author": "enung",

@@ -1,4 +1,6 @@
 import { Menu, Modal, Notice, Platform, Setting, setIcon } from "obsidian";
+import { guessSchema, samplesOf } from "../events.mjs";
+import { safeName } from "../library.mjs";
 import { LINKS } from "../links.mjs";
 import { linkFor } from "../reach.mjs";
 
@@ -23,9 +25,30 @@ export class LinkWindow extends Modal {
       say.setText(text);
       say.dataset.state = state;
     };
+    // Подключений к API и шинам бывает много, поэтому имя даёт человек: им он и назовёт место в строке процесса
+    let name = link.name ?? "";
+    if (kind.events) new Setting(el).setName("Как назвать").setDesc(`Например «Заказы». В процессе будет: ${kind.take ? "Достань события из «Заказы»" : "Отправь «ответ» в «Заказы»"}.`).addText((t) => {
+      t.setValue(name).setDisabled(plugin.settings.links.includes(link)).onChange((v) => (name = safeName(v)));
+      t.inputEl.setAttribute("aria-label", "Как назвать");
+    });
+    const rows = [];
+    const fit = () => rows.forEach(([f, row]) => row.settingEl.toggle(!f.when || f.when(values)));
     for (const f of kind.fields) {
       const row = new Setting(el).setName(f.title).setDesc(f.hint ?? "");
+      rows.push([f, row]);
       let input;
+      if (f.kind === "выбор") {
+        values[f.id] ||= f.value;
+        row.addDropdown((d) => d.addOptions(Object.fromEntries(f.options.map((o) => [o, o]))).setValue(values[f.id]).onChange((v) => {
+          values[f.id] = v;
+          fit();
+        }));
+        continue;
+      }
+      if (f.kind === "схема") {
+        this.drawSchema(el, row, f, tell);
+        continue;
+      }
       row.addText((t) => {
         input = t;
         t.setValue(String(values[f.id] ?? "")).onChange((v) => (values[f.id] = v.trim()));
@@ -54,6 +77,7 @@ export class LinkWindow extends Modal {
         tell(`Отправлять буду сюда: ${c.title}.`, "ok");
       };
     }
+    fit();
     el.append(say);
     const go = new Setting(el);
     if (plugin.settings.links.includes(link)) go.addButton((b) => b.setButtonText("Отключить").onClick(() => {
@@ -66,36 +90,73 @@ export class LinkWindow extends Modal {
       const res = await Promise.resolve().then(() => plugin.checkLink(link, values)).catch((e) => ({ ok: false, say: e.message }));
       b.setDisabled(false);
       if (!res.ok) return tell(res.say, "bad");
+      if (kind.events && !name) return tell("Осталось назвать подключение.", "bad");
       if (res.title) link.title = res.title;
-      plugin.saveLink(link, values);
+      plugin.saveLink(link, values, name || undefined);
       new Notice(`${link.name}: ${res.say}`);
       this.close();
       this.done(link);
     }));
     el.createEl("p", { cls: "pc-group-about", text: "Пароль и токен хранит секретное хранилище Obsidian. В заметки, настройки плагина и к модели они не попадают." });
   }
+  // Схему события руками пишут редко: её делает код по одному настоящему событию
+  drawSchema(el, row, f, tell) {
+    const { kind, values, plugin, link } = this;
+    const area = el.createEl("textarea", { cls: "pc-schema", attr: { rows: "6", "aria-label": f.title, placeholder: kind.samples ? "Нажмите «Из примера»: сделаю один запрос и заполню сам" : "Вставьте сюда пример события, как его показывает система, и нажмите «Из примера»" } });
+    area.value = values[f.id] ?? "";
+    area.oninput = () => (values[f.id] = area.value);
+    row.addButton((b) => b.setButtonText("Из примера").onClick(async () => {
+      b.setDisabled(true);
+      try {
+        const own = /[{[]/.test(area.value) && !/^\s*\|/.test(area.value);
+        if (!own && !kind.samples) throw new Error("Вставьте в поле пример события, вида {\"id\": 1, …}.");
+        const list = own ? samplesOf(area.value) : await kind.samples(plugin.contextOf(link, values));
+        if (!list.length) throw new Error("Событий там сейчас нет. Вставьте в поле пример события сами.");
+        const { md, notes } = guessSchema(list);
+        area.value = values[f.id] = md;
+        area.rows = Math.min(16, md.split("\n").length + 1);
+        tell(["Поля разобраны, проверьте их глазами.", ...notes].join(" "), "ok");
+      } catch (e) {
+        tell(e.message, "bad");
+      }
+      b.setDisabled(false);
+    }));
+  }
   onClose() {
     this.contentEl.empty();
   }
 }
 
-export function linkMenu(e, plugin, role, done) {
+export function linkMenu(e, plugin, what, done, name) {
   const menu = new Menu();
-  const all = Object.values(LINKS).filter((k) => (!role || k.role === role) && (!k.desktop || Platform.isDesktopApp));
-  if (!all.length) return new Notice("Почту плагин читает только на компьютере.");
-  const open = (k) => new LinkWindow(plugin.app, plugin, { id: Date.now().toString(36), kind: k.id }, done).open();
+  // what: чего не хватает строке. За письмами в шину не ходим, за событиями в почту тоже.
+  const fits = { события: (k) => k.take, сообщения: (k) => k.read, отправка: (k) => k.send, письма: (k) => k.list, встречи: (k) => k.list }[what] ?? (() => true);
+  const all = Object.values(LINKS).filter((k) => fits(k) && (!k.desktop || Platform.isDesktopApp));
+  if (!all.length) return new Notice("Это подключение работает только на компьютере.");
+  const open = (k) => new LinkWindow(plugin.app, plugin, { id: Date.now().toString(36), kind: k.id, ...(k.events && name && { name: safeName(name) }) }, done).open();
   if (all.length === 1) return open(all[0]);
-  all.forEach((k) => menu.addItem((m) => m.setTitle(k.name).setIcon(k.icon).onClick(() => open(k))));
+  all.forEach((k, i) => {
+    if (i && k.group !== all[i - 1].group) menu.addSeparator();
+    menu.addItem((m) => m.setTitle(k.name).setIcon(k.icon).onClick(() => open(k)));
+  });
   menu.showAtMouseEvent(e);
 }
 
 // «Процессу нужна почта»: одна строка и одна кнопка на каждое, чего не хватает.
+const NEED = {
+  письма: ["mail", "Чтобы брать письма самому, процессу нужна почта. Или вставьте письма ниже."],
+  встречи: ["mail", "Чтобы брать встречи самому, процессу нужна почта. Или вставьте их ниже."],
+  сообщения: ["send", "Чтобы читать сообщения, нужен ваш бот в Телеграме. Или вставьте сообщения ниже."],
+  события: ["radio-tower", "Чтобы брать события самому, нужно подключение к API или шине. Или вставьте событие ниже."],
+  отправка: ["send", "Чтобы отправлять, нужно подключение. Без него ответ просто останется здесь."],
+};
 export function drawMissing(el, plugin, missing, done) {
   for (const x of missing) {
     const box = el.createDiv("pc-need");
-    setIcon(box.createSpan("pc-group-icon"), x.role === "источник" ? "mail" : "send");
-    box.createSpan({ text: x.role === "источник" ? "Чтобы брать письма самому, процессу нужна почта. Или вставьте письма ниже." : "Чтобы отправлять сообщения, нужен ваш бот в Телеграме." });
-    box.createEl("button", { text: "Подключить" }).onclick = (e) => linkMenu(e, plugin, x.role, done);
+    const [icon, text] = NEED[x.what];
+    setIcon(box.createSpan("pc-group-icon"), icon);
+    box.createSpan({ text: x.what === "события" || (x.what === "отправка" && !/^телег/i.test(x.place)) ? `«${x.place}»: ${text[0].toLowerCase()}${text.slice(1)}` : text });
+    box.createEl("button", { text: "Подключить" }).onclick = (e) => linkMenu(e, plugin, x.what, done, x.place);
   }
 }
 
@@ -132,9 +193,9 @@ export function drawOut(el, plugin, list) {
           say.dataset.state = "bad";
         }
       };
-      if (p.lack) row.createEl("button", { cls: "mod-cta", text: "Подключить" }).onclick = (e) => linkMenu(e, plugin, "получатель", () => plugin.tellAll());
+      if (p.lack) row.createEl("button", { cls: "mod-cta", text: "Подключить" }).onclick = (e) => linkMenu(e, plugin, "отправка", () => plugin.tellAll(), x.place);
       else if (lost) {
-        say.setText("Связь оборвалась во время отправки. Посмотрите в Телеграме, пришло ли сообщение.");
+        say.setText(p.link?.kind === "telegram" ? "Связь оборвалась во время отправки. Посмотрите в Телеграме, пришло ли сообщение." : "Связь оборвалась во время отправки. Посмотрите на той стороне, дошло ли.");
         say.dataset.state = "bad";
         row.createEl("button", { text: "Пришло" }).onclick = () => plugin.journal().set(x.key, { ...was, state: "ушло" }).then(() => plugin.dropOut(x));
         row.createEl("button", { cls: "mod-cta", text: "Не пришло, отправить" }).onclick = () => send(true);

@@ -346,9 +346,10 @@ export function valueOf(text) {
 
 // ---------- столбцы таблицы ----------
 // «сумму «цена» × «количество» по каждому «клиент»», «среднее «цена»», «сколько всего по каждому «товар»»
-const ACTS = [["сумму", /^(сумм|итог)/i], ["среднее", /^средн/i], ["наибольшее", /^(наибольш|максим)/i], ["наименьшее", /^(наименьш|миним)/i], ["сколько всего", /^сколько/i]];
+const ACTS = [["сумму", /^(сумм|итог|сложи)/i], ["среднее", /^средн/i], ["наибольшее", /^(наибольш|максим)/i], ["наименьшее", /^(наименьш|миним)/i], ["сколько всего", /^сколько/i]];
 export function columnsAsk(text) {
-  const m = String(text ?? "").trim().match(/^([\p{L}]+(?:\s+всего)?)\s*(.*?)(?:\s*по\s+кажд(?:ому|ой|ым)\s+[«"]([^»"]+)[»"])?$/iu);
+  // «Сумма по «цена»» и «сумма колонки «цена»» это то же, что «сумма «цена»»
+  const m = String(text ?? "").trim().replace(/^([\p{L}]+(?:\s+всего)?)\s+(?:(?:по|в)\s+)?(?:(?:колонк|столбц)\p{L}*\s+)?(?=[«"])/iu, "$1 ").match(/^([\p{L}]+(?:\s+всего)?)\s*(.*?)(?:\s*по\s+кажд(?:ому|ой|ым)\s+[«"]([^»"]+)[»"])?$/iu);
   const act = m && ACTS.find(([, re]) => re.test(m[1]))?.[0];
   if (!act || (m[2] && !/^[«"(]/.test(m[2])) || (!m[2] && !m[3]) || (act === "сколько всего" ? m[2] : !m[2])) return null;
   return { act, expr: m[2], by: m[3]?.trim() ?? null };
@@ -366,7 +367,9 @@ export function countRows(rows, { act, expr, by }) {
       if (names.some((n) => !env[n])) lost.push(r);
       else got.push(compute(expr, env).value);
     }
-    return got.length ? sayValue(RUN[act](got)) : "";
+    // Копейки пишем как в столбце: 1 200,50, а не 1 200,5
+    const cents = list.some((r) => namesIn(expr).some((n) => /[.,]\d\d(?!\d)/.test(r[n] ?? "")));
+    return got.length ? sayValue(RUN[act](got)).replace(/,(\d)(?!\d)/, cents ? ",$10" : ",$1") : "";
   };
   if (!by) return { list: false, items: [one(rows)], lost };
   const groups = new Map();

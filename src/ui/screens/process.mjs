@@ -1,3 +1,4 @@
+import { drawAsks, unasked } from "../ask.mjs";
 import { MarkdownRenderer, Menu, Notice, setIcon } from "obsidian";
 import { SAMPLE, TRIAL, drawPath, named, nfc, partOf, rungsOf, showOf, whereNow } from "../common.mjs";
 import * as C from "../../contract.mjs";
@@ -8,7 +9,8 @@ import * as O from "../../ops.mjs";
 import * as R from "../../run.mjs";
 import * as T from "../../text.mjs";
 import * as Trace from "../../trace.mjs";
-import { drawMissing, drawOut, linkName } from "../link.mjs";
+import { drawSetup } from "../file.mjs";
+import { drawOut, linkName } from "../link.mjs";
 import { Pick } from "../windows.mjs";
 
 export const Process = (Base) => class extends Base {
@@ -44,10 +46,10 @@ export const Process = (Base) => class extends Base {
     if (p.text) {
       if (p.phrase) el.createEl("p", { cls: "pc-lead", text: p.phrase });
       const ink = el.createEl("div", { cls: "pc-ink pc-read" });
-      const rung = rungsOf(p.lines);
+      const [rung, inside] = [rungsOf(p.lines), T.repeated(p.lines)];
       p.lines.split("\n").forEach((l, i) => {
         if (!l.trim()) return;
-        const row = ink.createDiv({ attr: rung.has(i) ? { "data-rung": String(rung.get(i)) } : {} });
+        const row = ink.createDiv({ attr: { ...(rung.has(i) && { "data-rung": String(rung.get(i)) }), ...(inside.has(i) && { "data-in": "" }) } });
         const step = T.parseText(l)[0];
         T.mark(l).forEach((t) => {
           if (t.cls === "link") return void (row.createEl("a", { cls: "pc-w-link", text: t.text.replace(/^\[\[(?:.*\|)?|\]\]$/g, "") }).onclick = () => this.app.workspace.openLinkText(t.text.replace(/^\[\[|(?:[|#].*)?\]\]$/g, ""), p.specFile.path, "tab"));
@@ -55,7 +57,7 @@ export const Process = (Base) => class extends Base {
           const v = row.createEl("a", { cls: "pc-w-verb", text: t.text, attr: { "aria-label": "Что делает этот шаг" } });
           v.onclick = () => this.explain(row, step, p);
         });
-        if (step?.op === "загрузи" && !step.link) row.createSpan({ cls: "pc-from", text: step.letters ? "почта, только чтение" : step.book ? "книга Excel из поля ниже или папки «документы»" : "из поля ниже или папки «документы»" });
+        if (step?.op === "загрузи" && !step.link) row.createSpan({ cls: "pc-from", text: step.letters ? { события: "подключение к событиям", сообщения: "чат с ботом" }[step.letters] ?? "почта, только чтение" : step.memory ? "что запомнил прошлый раз" : step.book ? "книга Excel из поля ниже или папки «документы»" : "из поля ниже или папки «документы»" });
       });
     }
     if (p.contract && !p.text && !p.steps) await this.drawWants(el.createDiv("pc-setup pc-wants"), p);
@@ -110,9 +112,9 @@ export const Process = (Base) => class extends Base {
     };
     const setup = el.createDiv("pc-setup");
     const needs = setup.createDiv();
+    drawAsks(setup, plugin, p, folder, () => this.updateRun());
     const drawNeeds = () => {
-      needs.empty();
-      drawMissing(needs, plugin, plugin.missing(p), () => this.showProcess(folder));
+      drawSetup(needs, plugin, p, (to) => this.showProcess(to));
     };
     drawNeeds();
     const block = (title, about) => {
@@ -135,6 +137,7 @@ export const Process = (Base) => class extends Base {
         const own = await plugin.ownOf(folder);
         if (own === folder) return plugin.startRun(p, mode, docs, limit, texts);
         const q = await plugin.readProcess(own);
+        plugin.settings.asked[own] = { ...plugin.settings.asked[folder], ...plugin.settings.asked[own] };
         plugin.pasted[own] = plugin.pasted[folder];
         delete plugin.pasted[folder];
         plugin.startRun(q, mode, docs.map((f) => (f.path.startsWith(`${folder}/`) ? this.app.vault.getFileByPath(own + f.path.slice(folder.length)) : f)), limit, texts);
@@ -147,7 +150,7 @@ export const Process = (Base) => class extends Base {
     const search = K.leaves(p)[0]?.proc.search;
     const judged = p.gives?.fields.some((f) => f.role);
     if (!search) {
-      const first = K.leaves(p)[0]?.proc.text?.steps.find((x) => x.op === "загрузи" && !x.link && !x.book);
+      const first = K.leaves(p)[0]?.proc.text?.steps.find((x) => x.op === "загрузи" && !x.link && !x.book && !x.memory);
       const kept = (plugin.pasted[folder] ??= { text: "", files: [] });
       const letters = p.text?.steps.find((s) => s.letters);
       const mail = letters && linkName(plugin, letters.place); // почта подключена: образец больше не нужен
@@ -170,8 +173,8 @@ export const Process = (Base) => class extends Base {
         this.updateRun();
       };
       const start = () => (window.setTimeout(() => live.scrollIntoView({ behavior: "smooth", block: "nearest" }), 200), begin("docs", [...chosen], trial && chosen.size > 1 ? TRIAL : undefined, input.value.trim() ? [{ name: first?.name ?? "текст", text: input.value.trim() }] : []));
-      if (mail) input.placeholder = `Оставьте пустым: письма возьму сам, из «${mail}». Или вставьте их сюда`;
-      const go = button(tools, "Запустить", () => chosen.size || input.value.trim() || mail, start);
+      if (mail) input.placeholder = `Оставьте пустым: ${letters.letters} возьму сам, из «${mail}». Или вставьте их сюда`;
+      const go = button(tools, "Запустить", () => (chosen.size || input.value.trim() || mail) && !unasked(plugin, p).length, start);
       go.addClass("mod-cta");
       input.oninput = () => {
         kept.text = input.value;
@@ -290,12 +293,15 @@ export const Process = (Base) => class extends Base {
   explain(row, step, p) {
     const old = row.querySelector(".pc-why");
     if (old) return old.remove();
-    const o = O.OPS.find((x) => x.id === step?.op);
+    const o = O.OPS.find((x) => x.id === step?.op && !!x.form === !!step.map);
     if (!o) return;
     const box = row.createDiv("pc-why");
     box.createDiv({ text: `${o.about[0].toUpperCase()}${o.about.slice(1)}.` });
     box.createDiv({ cls: "pc-group-about", text: `Выполняет: ${o.who}. Пример: ${o.example}` });
-    if (step.letters) box.createDiv({ text: "Письма берутся из подключённой почты в момент запуска. Поменяйте в строке число дней, допишите от «Анна» или со словами «договор», если нужны не все. Можно и вставить письма в поле ниже, тогда в почту процесс не пойдёт." });
+    if (step.memory && step.op === "загрузи") return void box.createDiv({ text: `Память это заметка «${step.memory}» в папке процесса, раздел «память». В неё пишет строка «Запомни», и её можно править руками.` });
+    if (step.letters === "события") box.createDiv({ text: "События берутся из подключения с таким именем в момент запуска. Чтобы они приходили сами, создайте автоматизацию «придёт событие»." });
+    else if (step.letters === "сообщения") box.createDiv({ text: "Бот видит то, что написали ему самому. В группе он видит всё, только если он там администратор. Телеграм хранит непрочитанное сутки, поэтому после первого запуска плагин забирает сообщения сам, пока открыт Obsidian." });
+    else if (step.letters) box.createDiv({ text: "Письма берутся из подключённой почты в момент запуска. Поменяйте в строке число дней, допишите от «Анна» или со словами «договор», если нужны не все. Можно и вставить письма в поле ниже, тогда в почту процесс не пойдёт." });
     if (step.op !== "загрузи" || step.link || step.letters) return;
     box.createDiv({ text: "Материал берётся из поля ниже: вставьте текст или бросьте туда файл. Файлы из папки «документы» этого процесса появятся там же." });
     box.createEl("button", { cls: "pc-chip", text: "Показать папку «документы»" }).onclick = () => this.reveal(`${p.folder}/документы`);
@@ -311,9 +317,17 @@ export const Process = (Base) => class extends Base {
     const head = el.createDiv("pc-run-head");
     const sum = docs ? null : R.summary(rows, run.repeats);
     const skipped = states.reduce((n, s) => n + s.skipped, 0);
-    const title = run.active ? (run.stop ? "Останавливаю после этого ответа…" : "Идёт прогон") : run.problem ? "Прогон прервался" : sum ? sum.verdict : run.stop ? "Остановлено" : skipped ? "Проба готова" : "Готово";
+    const title = run.active ? (run.stop ? "Останавливаю после этого ответа…" : "Идёт прогон") : run.empty ? "Обрабатывать нечего" : run.problem ? "Прогон прервался" : sum ? sum.verdict : run.stop ? "Остановлено" : skipped ? "Проба готова" : "Готово";
     head.createEl("h2", { text: title });
     if (run.problem) head.createEl("p", { cls: "pc-lead", text: run.problem });
+    if (run.empty) {
+      const again = this.plugin.hasMarks(proc.folder) && head.createDiv("pc-actions").createEl("button", { text: "Взять ещё раз с начала" });
+      if (again) again.onclick = () => {
+        this.plugin.moveMarks(proc.folder);
+        this.plugin.startRun(proc, "docs");
+      };
+      return;
+    }
     if (!docs) {
       const bar = head.createDiv({ cls: "pc-bar", attr: { role: "progressbar", "aria-valuenow": run.done, "aria-valuemax": run.total } });
       bar.createDiv().style.width = `${run.total ? (100 * (run.done + (run.active ? partOf(run.now) : 0))) / run.total : 0}%`;
@@ -378,6 +392,7 @@ export const Process = (Base) => class extends Base {
           const ul = inside.createEl("ul");
           errors.slice(0, 20).forEach((t) => ul.createEl("li", { text: t }));
         }
+        if (run.left) inside.createDiv({ cls: "pc-note", text: `Новых ещё ${run.left}, возьму при следующем запуске.` });
         if (s.file && states.length > 1) inside.createEl("a", { text: "Открыть, что получилось" }).onclick = () => this.openFile(s.file);
         else if (!errors.length && !s.proc.text && !s.rows.length) inside.setText(s.state === "wait" ? "Ещё не запускался." : "Замечаний нет.");
         const alone = states.length === 1 && !run.active;
@@ -396,7 +411,7 @@ export const Process = (Base) => class extends Base {
             this.drawAccept(inside, proc, r);
             inside.createDiv({ cls: "pc-extra-title", text: "Как получилось" });
           }
-          this.drawLog(inside, r.log, s.rows.length > 1 ? r.name : null, alone && r.unit ? { fix: (at, value) => this.plugin.continueRun(run, r, at, value) } : {});
+          this.drawLog(inside, r.log, s.rows.length > 1 ? r.name : null, alone && r.unit ? { fix: (at, value, deep) => this.plugin.continueRun(run, r, at, value, deep) } : {});
         });
       });
       return;
@@ -632,58 +647,6 @@ export const Process = (Base) => class extends Base {
       bar.createEl("button", { text: "Отмена" }).onclick = () => draw(false);
     };
     draw(false);
-  }
-
-  // Трассировка: что сделала каждая строка, кто её выполнял и сколько это заняло.
-  // steps есть, пока прогон идёт: тогда видно и то, что ещё впереди. fix(место, значение) продолжает прогон с исправленного шага.
-  drawLog(el, log, title, { steps, fix } = {}) {
-    const box = el.createDiv("pc-log");
-    if (title) box.createDiv({ cls: "pc-extra-title", text: title });
-    const longest = Math.max(1, ...log.map((x) => x.ms ?? 0));
-    const words = (row, text) => T.mark(text).forEach((t) => row.createSpan({ cls: t.cls && `pc-w-${t.cls}`, text: t.cls === "link" ? t.text.replace(/^\[\[(?:.*\|)?|\]\]$/g, "") : t.text }));
-    log.forEach((x, at) => {
-      const now = x.ms === null;
-      const row = box.createDiv({ cls: "pc-log-row", attr: { "data-bad": String(!!x.bad), "data-now": String(now), ...(x.rung !== null && { "data-rung": String(x.rung ?? 0) }) } });
-      const line = row.createDiv("pc-log-line");
-      words(line.createDiv("pc-log-text"), `${x.n}. ${x.text}`);
-      const calls = x.calls ?? [];
-      const said = [now ? "идёт" : Trace.time(x.ms ?? 0), calls.length > 1 ? `вызовов: ${calls.length}` : ""].filter(Boolean).join(" · ");
-      line.createDiv({ cls: "pc-log-time", text: said, attr: now ? { "data-begun": String(x.begun) } : {} });
-      row.createDiv("pc-time").createDiv().style.width = now ? "100%" : `${Math.max(1, (100 * (x.ms ?? 0)) / longest)}%`;
-      if (x.note) row.createDiv({ cls: "pc-note-line", text: x.note });
-      const value = row.createDiv({ cls: "pc-said", text: x.fixed ? `исправлено вами: ${x.said}` : x.said });
-      value.onclick = () => value.toggleClass("is-open", true);
-      const links = row.createDiv("pc-links pc-log-links");
-      if (!now && calls.length) {
-        let open = null;
-        const a = links.createEl("a", { text: "Что видела модель" });
-        a.onclick = () => {
-          if (open) return void (open = open.remove());
-          open = row.createDiv("pc-calls");
-          calls.forEach((c) => {
-            open.createDiv({ cls: "pc-extra-title", text: `${c.role}, ${Trace.time(c.ms)}${c.tries > 1 ? `, со второй попытки` : ""}` });
-            open.createEl("pre", { text: `${c.spec}\n\n${c.input}` });
-            open.createEl("pre", { text: c.answer ? Object.entries(c.answer).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n") : c.errors.join("\n") });
-          });
-        };
-      }
-      const s = T.parseText(x.text)[0];
-      if (fix && s.name && ["напиши", "найди", "посчитай", "вызови"].includes(s.op))
-        links.createEl("a", { text: "Исправить и продолжить" }).onclick = () => {
-          value.empty();
-          links.empty();
-          const area = value.createEl("textarea", { attr: { "aria-label": `Правильный ответ шага ${x.n}`, rows: "4" } });
-          area.value = x.bad ? "" : x.full ?? x.said;
-          const go = value.createDiv("pc-actions").createEl("button", { cls: "mod-cta", text: "Продолжить отсюда" });
-          go.onclick = () => area.value.trim() && fix(at, area.value);
-          area.focus();
-        };
-    });
-    const last = log.at(-1)?.n ?? 0;
-    steps?.slice(last).forEach((s) => {
-      const row = box.createDiv({ cls: "pc-log-row is-ahead" });
-      words(row, `${s.n}. ${s.raw}`);
-    });
   }
 
   // Процесс работает и без примеров. Они копятся из ответов, которые человек принял или поправил.

@@ -287,7 +287,7 @@ export function assemble(cards, linkOf, check) {
   const build = (names) => {
     const last = names.at(-1);
     return [
-      "Загрузи материал как «задание».",
+      "Достань материал как «задание».",
       ...notes.map((own, i) => `Напиши список «${noted[i]}» по «задание»: до семи коротких пунктов, что из навыков касается именно этого задания, по навыку ${enlist(own.map(linkOf))}.`),
       ...line.map((s, i) => {
         const from = ["задание", ...(i === line.length - 1 ? [...names.slice(0, -1).slice(-3), ...noted] : i ? [names[i - 1]] : [])];

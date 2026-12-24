@@ -62,6 +62,36 @@ export async function check(ctx) {
   }
 }
 
+// ---------- прочитать, что написали боту ----------
+// Телеграм отдаёт не больше сотни за раз, следующую сотню только после отметки «прочитано», а непрочитанное хранит сутки.
+// Поэтому keep(сообщения) сначала сохраняет, и только потом ставим отметку. Последняя пачка остаётся без отметки и придёт ещё раз: повтор узнаётся по id.
+const KINDS = [["photo", "фото"], ["voice", "голосовое"], ["audio", "аудио"], ["video", "видео"], ["video_note", "кружок"], ["document", "файл"], ["sticker", "стикер"], ["location", "место на карте"], ["contact", "контакт"], ["poll", "опрос"]];
+export function messageOf(u) {
+  const m = u.message ?? u.edited_message ?? u.channel_post ?? u.edited_channel_post;
+  if (!m?.chat) return null;
+  const what = KINDS.filter(([k]) => m[k]).map(([k, name]) => `[${name}${m[k].file_name ? ` ${m[k].file_name}` : ""}]`).join(" ");
+  const text = [what, m.text ?? m.caption ?? ""].filter(Boolean).join(" ").trim();
+  if (!text || /^\/start(@\w+)?$/.test(text)) return null;
+  const who = m.from ? titleOf(m.from) : titleOf(m.chat);
+  const chat = m.chat.type === "private" ? "" : titleOf(m.chat);
+  return { id: `${m.chat.id}/${m.message_id}${m.edit_date ? `/${m.edit_date}` : ""}`, name: chat ? `${who}, «${chat}»` : who, from: [who, m.from?.username && `@${m.from.username}`].filter(Boolean).join(", "), date: new Date((m.edit_date ?? m.date) * 1000).toISOString(), text, files: [] };
+}
+export async function read(ctx, { keep }) {
+  let offset;
+  for (let n = 0; n < 50; n++) {
+    let list;
+    try {
+      list = await call(ctx, "getUpdates", { limit: 100, timeout: 0, ...(offset && { offset }) });
+    } catch (e) {
+      if (/webhook|terminated by other/i.test(e.message)) throw new SendError("Этот бот уже работает в другой программе. Создайте для процессов отдельного бота.", "чат");
+      throw e;
+    }
+    await keep(list.map(messageOf).filter(Boolean));
+    if (list.length < 100) return;
+    offset = Math.max(...list.map((u) => u.update_id)) + 1;
+  }
+}
+
 // Чаты, где боту недавно писали. Читаем без отметки о прочтении, сообщения остаются на месте.
 export async function chats(ctx) {
   let list;

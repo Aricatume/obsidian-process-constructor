@@ -38,7 +38,7 @@ const NO = { почему: "сухо", ответ: "нет" };
 const YES = { почему: "верно", ответ: "да" };
 
 test("каждый кирпич читается, а непонятное объясняется", () => {
-  assert.equal(T.BRICKS.length, 21);
+  assert.equal(T.BRICKS.length, 33);
   for (const b of T.BRICKS) assert.equal(T.parseText(b.example)[0].error, undefined, b.example);
   assert.match(T.parseText("Сделай хорошо")[0].error, /Не знаю слова «сделай»/);
   assert.match(T.parseText("Напиши ответ")[0].error, /Пишите так/);
@@ -204,10 +204,10 @@ test("сборка с нуля: пример из подсказки читае�
   const send = net(bad, good);
   const got = await Lora.compose(send, conn, protocol, free, { notes: NOTES, forms: ["код", "таблица"], check });
   assert.deepEqual(got.issues, []);
-  assert.deepEqual(got.lines, ["Загрузи из материала код, таблица как «в».", "Напиши список «о» по «в»: ответ.", "Проверь «о» по «в»: верно. Если нет, перейди к шагу 2.", "Сохрани «о»."]);
+  assert.deepEqual(got.lines, ["Достань из материала код, таблица как «в».", "Напиши список «о» по «в»: ответ.", "Проверь «о» по «в»: верно. Если нет, перейди к шагу 2.", "Сохрани «о»."]);
   assert.match(send.seen[1].at(-1).content, /«в» ещё не появилось/);
   // Вида нет ни в материале, ни в словах человека: берём весь материал, иначе «в» окажется пустым.
-  assert.equal((await Lora.compose(net(good), conn, protocol, free, { notes: NOTES, check })).lines[0], "Загрузи материал как «в».");
+  assert.equal((await Lora.compose(net(good), conn, protocol, free, { notes: NOTES, check })).lines[0], "Достань материал как «в».");
   const example = JSON.parse(send.seen[0][1].content.match(/## Пример ответа на другую мысль\n(.*)/)[1]);
   assert.deepEqual(check(example.шаги.map((x) => Lora.render(x))), []);
   assert.ok(send.seen[0].map((m) => m.content).join("").length < R.charsOf());
@@ -425,7 +425,7 @@ test("планировщик: слово ищет код, посчитанное
     s("сохрани", { из: ["ответ"] }),
   ]);
   assert.deepEqual(steps.map((x) => render(x)), [
-    "Загрузи материал как «журнал».",
+    "Достань материал как «журнал».",
     "Найди «ошибки» по «журнал»: строки, содержащие слово ERROR или ERR.",
     "Посчитай «итог» по «ошибки»: сколько всего.",
     "Напиши «ответ» по «итог»: одно предложение.",
@@ -443,7 +443,7 @@ test("планировщик: русское слово ищем по смысл
     s("проверь", { из: ["места", "договор"], текст: "текст совпадает с оригиналом", если: "нет", шаг: 2 }),
     s("напиши", { имя: "текст", из: ["места"], вид: "дословно", текст: "полный текст найденных мест" }),
     s("сохрани", { из: ["текст"] }),
-  ]).map((x) => render(x)), ["Загрузи материал как «договор».", "Найди «места» по «договор»: всё про штрафы.", "Сохрани «места»."]);
+  ]).map((x) => render(x)), ["Достань материал как «договор».", "Найди «места» по «договор»: всё про штрафы.", "Сохрани «места»."]);
 });
 
 test("двойной вопрос делится на два, общий остаётся целым", async () => {
@@ -516,7 +516,13 @@ test("число в таблице это число, а не строка: на
   const p = C.toSchema({ fields: columns, many: true, most: 40 }).properties.записи.items.properties;
   assert.deepEqual(p.цена, { anyOf: [{ type: "number" }, { type: "null" }] });
   assert.equal(C.tidyValue({ kind: "число" }, 1290.5, ""), "1290,5");
-  assert.equal(C.toSchema({ fields: columns, many: true }).properties.записи.items.properties.цена.type, "string");
+  // И вне таблиц: на строке одиночное «(число)» дважды подряд вернуло «}»
+  assert.equal(C.toSchema({ fields: [{ ...columns[1], empty: false }], many: false }).properties.цена.type, "number");
+});
+
+test("«Напиши … (число): сложи» считает код, а просто число модель выписывает", () => {
+  const op = (t) => T.parseText(`1. Напиши «выручка» (число) по «сообщения»: ${t}.`)[0].op;
+  assert.deepEqual(["сложи стоимость всех заказов", "общая стоимость заказов", "сколько пирогов заказала Анна", "цена торта"].map(op), ["посчитай", "посчитай", "напиши", "напиши"]);
 });
 
 test("новый кирпич сразу встаёт на имена этого процесса", () => {

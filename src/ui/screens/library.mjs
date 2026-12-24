@@ -67,10 +67,25 @@ export const LibraryScreen = (Base) => class extends Base {
     const own = cards.filter((c) => !L.CARDS.has(c.link)).length;
     el.createDiv({ cls: "pc-note", text: `Карточек, из которых плагин подбирает навыки под задачу: ${cards.length}${own ? `, из них ваших ${own}` : ", пока только встроенные"}.` });
 
-    const reach = head("plug", "Почта и Телеграм", "Откуда брать письма и куда отправлять");
+    const reach = head("plug", "Подключения", "Почта, Телеграм, API и шины: откуда брать и куда отправлять");
     reach.createEl("button", { cls: "pc-chip", text: "Подключить" }).onclick = (e) => linkMenu(e, plugin, null, () => this.tab === "kits" && this.show());
     for (const l of plugin.settings.links) {
-      const r = row(l.name, l.title || l.email || LINKS[l.kind].about, () => new LinkWindow(this.app, plugin, l, () => this.tab === "kits" && this.show()).open());
+      const r = row(l.name, l.off || l.title || l.email || LINKS[l.kind].about, () => new LinkWindow(this.app, plugin, l, () => this.tab === "kits" && this.show()).open());
+      if (LINKS[l.kind].take) {
+        const b = r.createEl("button", { text: "Забрать сейчас" });
+        b.onclick = async () => {
+          b.disabled = true;
+          try {
+            const n = () => this.app.vault.getFiles().filter((f) => f.path.startsWith(`${plugin.eventsOf(l)}/`)).length;
+            const was = n();
+            await plugin.gather(l);
+            new Notice(n() > was ? `«${l.name}»: новых событий ${n() - was}, лежат в «${plugin.eventsOf(l)}»` : `«${l.name}»: новых событий нет`);
+          } catch (e) {
+            new Notice(e.message, 10_000);
+          }
+          b.disabled = false;
+        };
+      }
       r.createEl("button", { text: "Настроить" }).onclick = () => new LinkWindow(this.app, plugin, l, () => this.tab === "kits" && this.show()).open();
     }
 

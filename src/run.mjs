@@ -133,7 +133,14 @@ export async function once(send, base, proc, job, seed = 1) {
     long ? "" : material,
   ].filter(Boolean).join("\n\n");
   if (user.length > charsOf(conn.ctx)) return { answer: null, errors: ["вход вместе со спекой не помещается в контекст модели, сократите его"], tries: 0, tokens: 0 };
-  const messages = [{ role: "system", content: [own?.system ?? SYSTEM, conn.say].filter(Boolean).join("\n\n") }, { role: "user", content: user }];
+  // Тон показан готовыми ходами «сухо → в тоне»: примеры внутри задания маленькая модель либо не слышит, либо переносит в ответ.
+  const messages = proc.tone
+    ? [
+        { role: "system", content: [SYSTEM, conn.say, spec, `Вид ответа: ${shape(c)}`].filter(Boolean).join("\n\n") },
+        ...proc.tone.pairs.flatMap(([dry, said]) => [{ role: "user", content: `Сухо: ${dry}` }, { role: "assistant", content: JSON.stringify({ [c.fields[0].name]: said }) }]),
+        { role: "user", content: `Сухо: ${job.input}` },
+      ]
+    : [{ role: "system", content: [own?.system ?? SYSTEM, conn.say].filter(Boolean).join("\n\n") }, { role: "user", content: user }];
   const schema = own?.schema ?? toSchema(c);
   let tokens = 0;
   for (let tries = 1; ; tries++) {
@@ -154,7 +161,7 @@ export async function once(send, base, proc, job, seed = 1) {
     if (!errors.length) return { answer, errors, tries, tokens };
     if (tries === 2) {
       const fixed = !own && answer && mend(c, answer, source);
-      return fixed ? { answer: fixed.answer, cleared: fixed.cleared, errors, tries, tokens } : { answer: own || errors[0] === "ответ не той формы" ? null : answer, errors, tries, tokens };
+      return fixed ? { answer: fixed.answer, cleared: fixed.cleared, errors, tries, tokens } : { answer: (own && !own.keep) || errors[0] === "ответ не той формы" ? null : answer, errors, tries, tokens };
     }
     messages.push({ role: "assistant", content: res.text.slice(0, 2500) }, { role: "user", content: `В ответе ошибки:\n${errors.slice(0, 5).join("\n")}\nИсправь их и верни весь JSON заново.` });
   }
@@ -242,7 +249,7 @@ ${rows.map((r) => `#### ${r.name}\n${r.cells.map((c, i) => `**Повтор ${i +
 export function resultNote({ name, contract: c, model, started, rows, trial = 0, show }) {
   const bad = rows.flatMap((r) => r.errors.map((e) => `${r.name}: ${e}`));
   const unsure = rows.flatMap((r) => (r.answer ? records(c, r.answer) : []).filter((x) => x.спорно).map((x) => `${r.name}: в разных местах разное, поле ${x.спорно.join(", ")}`));
-  const books = rows.flatMap((r) => r.books ?? []).filter((b) => b.path).map((b) => `Готовая книга: [[${b.path}|${b.name}]]`);
+  const books = rows.flatMap((r) => r.books ?? []).filter((b) => b.path).map((b) => `Готовый файл: [[${b.path}|${b.name}]]`);
   const warn = [...(trial ? [`Это проба: ещё не обработано частей: ${trial}`] : []), ...bad, ...unsure];
   const main = show ? rows.filter((r) => r.answer).map((r) => `## ${r.name}\n${show(r.answer)}`).join("\n\n") : !c.many && !isPlain(c) ? tableMd(c, rows) : rows.filter((r) => r.answer).map((r) => `## ${r.name}\n${answerMd(c, r.answer)}`).join("\n\n");
   return `---

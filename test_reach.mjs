@@ -30,7 +30,7 @@ test("по словам мысли видно, нужны ли письма и �
 test("строки про почту и отправку добавляет код", () => {
   const plan = ["Загрузи материал как «письма».", "Напиши «бриф» по «письма»: коротко.", "Сохрани «бриф»."];
   const out = Reach.wire(plan, { letters: { days: 1, from: ["a@b.ru"] }, send: true });
-  assert.equal(out[0], "Загрузи письма из «почты» за 1 день от «a@b.ru» как «письма».");
+  assert.equal(out[0], "Достань письма из «почты» за 1 день от «a@b.ru» как «письма».");
   assert.equal(out.at(-1), "Отправь «бриф» в «Телеграм».");
   assert.deepEqual(T.link(steps(out), {}).issues, []);
   assert.deepEqual(Reach.wire(out, { letters: { days: 1, from: [] }, send: true }), out);
@@ -44,7 +44,7 @@ test("подключение находится по имени и по виду
   assert.equal(Reach.linkFor("Телеграм", links).id, "1");
   assert.equal(Reach.linkFor("телегу", links).id, "1");
   assert.equal(Reach.linkFor("Outlook", links), null);
-  assert.deepEqual(Reach.placesOf(steps(["Загрузи письма из «почты» за 7 дней как «а».", "Загрузи встречи из «почты» за 7 дней как «б».", "Отправь «а» в «Телеграм»."])), [{ role: "источник", place: "почты" }, { role: "получатель", place: "Телеграм" }]);
+  assert.deepEqual(Reach.placesOf(steps(["Загрузи письма из «почты» за 7 дней как «а».", "Загрузи встречи из «почты» за 7 дней как «б».", "Отправь «а» в «Телеграм»."])), [{ role: "источник", place: "почты", what: "встречи" }, { role: "получатель", place: "Телеграм", what: "отправка" }]);
 });
 
 test("письма в материале лежат текстом: из запуска получается пример, а вставить можно и руками", () => {
@@ -80,4 +80,24 @@ test("письмо выбирается целиком, а сводка соби
   assert.match(got.answer["сводка"], /^\*\*Встречи\*\*\nничего\n\n\*\*Важные\*\*\nОплатите счёт/);
   assert.ok(got.answer["сводка"].includes("Подробности. Подробности."));
   assert.ok(!got.answer["сводка"].includes("Скидки"));
+});
+
+test("презентация это цель, а не источник; кому и сколько берём из слов", () => {
+  assert.equal(Reach.wantsOf("Сделай из отчёта презентацию для начальника, до 5 слайдов").deck, "для начальника, до 5 слайдов");
+  assert.match(Reach.wantsOf("Хочу слайды из этой заметки").deck, /до 10 слайдов/);
+  assert.equal(Reach.wantsOf("Выпиши задачи из презентации").deck, undefined);
+  assert.equal(Reach.wantsOf("Напиши письмо о новой презентации").deck, undefined);
+});
+
+test("события, сообщения боту и только новое: строка читается, слова мысли узнаются", () => {
+  const [a, b, c] = T.parseText("1. Достань события из «Заказы» как «новые».\n2. Достань новые сообщения из «Телеграма» за 2 дня.\n3. Достань новые письма с файлами из «почты» за 1 день как «п».");
+  assert.deepEqual([a.letters, a.place, a.name, a.fresh], ["события", "Заказы", "новые", false]);
+  assert.deepEqual([b.letters, b.name, b.fresh, b.days], ["сообщения", "сообщения", true, 2]);
+  assert.deepEqual([c.letters, c.fresh, c.attached, c.name], ["письма", true, true, "п"]);
+  const links = [{ kind: "kafka-in", name: "Заказы" }, { kind: "api-out", name: "Склад" }, { kind: "gmail", name: "Gmail" }, { kind: "telegram", name: "Телеграм" }];
+  assert.deepEqual(["заказы", "Склад", "почты", "Телеграма"].map((x) => Reach.linkFor(x, links).kind), ["kafka-in", "api-out", "gmail", "telegram"]);
+  const line = (t) => Reach.lettersLine(Reach.wantsOf(t).letters);
+  assert.equal(line("Каждое утро читай почту за день и делай сводку"), "Достань новые письма из «почты» за 1 день как «письма».");
+  assert.equal(line("Собери заявки, которые написали боту за 2 дня"), "Достань сообщения из «Телеграма» за 2 дня как «письма».");
+  assert.equal(Reach.wantsOf("Напиши боту про заказ").letters, null);
 });

@@ -16,7 +16,7 @@ const BY_EXT = {
   данные: "json jsonl xml yaml yml toml ini",
   таблица: "csv tsv",
   журнал: "log",
-  текст: "md txt pdf xlsx",
+  текст: "md txt pdf xlsx docx docm dotx",
 };
 const formOf = (ext) => Object.keys(BY_EXT).find((k) => BY_EXT[k].split(" ").includes(ext));
 export const EXTENSIONS = Object.values(BY_EXT).join(" ").split(" ");

@@ -17,10 +17,10 @@ const build = (lines, notes = {}, called = new Map()) => {
 const run = (built, text, call, files = {}, unit = {}) => T.runText({ name: "п", contract: built.gives, text: { ...built, called: new Map() } }, { name: "м", text, ...unit }, { call, files: new Map(Object.entries(files)) });
 
 test("каждый готовый процесс собирается без замечаний, ссылки ведут в свою папку", () => {
-  assert.equal(READY.size, 11);
+  assert.equal(READY.size, 26);
   for (const name of READY.keys()) {
     const files = readyFiles(name, `Киты/${name} 2`);
-    const path = (link) => `${link}.md`.replace(`Киты/${name} 2/`, "");
+    const path = (link) => (/\.(docx|xlsx)$/.test(link) ? link : `${link}.md`).replace(`Киты/${name} 2/`, "");
     const read = (p) => {
       const md = files[p];
       if (!/^шаблон: ход$/m.test(md)) return { name: p, contract: C.parseContract(md), needs: [] };

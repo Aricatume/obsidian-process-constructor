@@ -144,6 +144,20 @@ test("почта: Microsoft отвечаем сразу, пароль никуд
 test("почта: письмо пропало или папку пересоздали", async () => {
   await assert.rejects(M.open(fake().ctx, "1:1:INBOX"), /больше нет/);
 });
+test("почта: приглашение не теряется за шестьюдесятью обычными письмами", async () => {
+  const HEAD = "(UID INTERNALDATE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])";
+  const old = TAPE[`UID FETCH 6,5,4,3,2,1 ${HEAD}`];
+  const plain = Array.from({ length: 60 }, (_, i) => 160 - i);
+  const row = (n) => `* ${n} FETCH (UID ${n} INTERNALDATE "20-Dec-2026 06:30:00 +0000" BODYSTRUCTURE ("text" "plain" ("charset" "utf-8") NIL NIL "7bit" 5 1 NIL NIL NIL NIL) BODY[HEADER.FIELDS (FROM SUBJECT)] {30}\r\nFrom: a@b.ru\r\nSubject: news\r\n\r\n)\r\n`;
+  const more = {
+    "UID SEARCH SINCE 30-Nov-2026": `* SEARCH 1 2 3 4 5 6 ${[...plain].reverse().join(" ")}\r\nTAG OK\r\n`,
+    [`UID FETCH ${plain.slice(0, 50).join(",")} ${HEAD}`]: `${plain.slice(0, 50).map(row).join("")}TAG OK\r\n`,
+    [`UID FETCH ${[...plain.slice(50), 6, 5, 4, 3, 2, 1].join(",")} ${HEAD}`]: plain.slice(50).map(row).join("") + old,
+  };
+  const { items, more: left } = await M.list(fake({ more }).ctx, { ...SINCE, limit: 1, events: true });
+  assert.deepEqual([items.length, left, items[0].events.length > 0], [1, false, true]);
+});
+
 test("почта: Gmail и Яндекс знают свои правила входа", async () => {
   const got = [];
   const run = async (c) => {
@@ -323,8 +337,20 @@ test("описание: из полей можно построить окно �
   for (const l of Object.values(L.LINKS)) {
     for (const f of [...l.fields]) assert.deepEqual(["id", "title", "hint", "secret", "required"].filter((k) => !(k in f)), [], `${l.id} ${f.id}`);
     assert.ok(l.fields.some((f) => f.secret) && l.steps.length && l.check);
-    assert.ok(l.role === "источник" ? l.list && l.open : l.prepare && l.send);
+    assert.ok(l.role === "источник" ? l.take || (l.list && l.open) : l.prepare && l.send);
   }
   assert.deepEqual(L.lacks(L.LINKS.other.fields, { email: "a@b.ru" }).map((f) => f.id), ["host", "password"]);
   assert.deepEqual(L.lacks(L.LINKS.gmail.asks, {}), []);
+});
+
+test("телеграм: сообщения боту сначала сохранены, потом отмечены; команды и чужие события не берём", async () => {
+  const say = (n, text, more) => ({ update_id: n, message: { message_id: n, date: 1_800_000_000 + n, from: { first_name: "Аня", username: "anya" }, chat: { id: 77, type: "private", first_name: "Аня" }, text, ...more } });
+  const all = [say(1, "/start"), ...Array.from({ length: 120 }, (_, i) => say(i + 2, `заявка ${i + 1}`)), say(130, undefined, { voice: {} }), { update_id: 131, my_chat_member: { chat: { id: 5 } } }];
+  const log = [];
+  const b = await bot((m, { offset = 0 }) => (log.push(`спросил ${offset}`), ok(all.filter((u) => u.update_id >= offset).slice(0, 100))));
+  const kept = [];
+  await T.read(b.ctx, { keep: async (l) => (log.push(`сохранил ${l.length}`), kept.push(...l)) });
+  assert.deepEqual(log, ["спросил 0", "сохранил 99", "спросил 101", "сохранил 22"]);
+  assert.deepEqual([kept.length, kept[0].text, kept[0].from, kept.at(-1).text], [121, "заявка 1", "Аня, @anya", "[голосовое]"]);
+  b.stop();
 });

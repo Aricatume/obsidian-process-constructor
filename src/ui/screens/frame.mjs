@@ -1,5 +1,6 @@
 import { Notice, debounce, setIcon } from "obsidian";
 import { TOUR, VIEW } from "../common.mjs";
+import { QUICK } from "../../quick.mjs";
 import * as L from "../../library.mjs";
 import { renderConnection } from "../settings.mjs";
 import * as Trace from "../../trace.mjs";
@@ -119,7 +120,9 @@ export const Frame = (Base) => class extends Base {
     if (this.tab === "edit") return this.showEdit(this.folder);
     if (this.plugin.settings.draft) return this.showDraft();
     const phrase = this.work && [...L.PHRASES, L.FREE].find((f) => f.id === this.work.id);
-    if (phrase) this.showBuilder(phrase);
+    const quick = this.work && QUICK.find((f) => f.id === this.work.id);
+    if (quick) this.showQuick(quick);
+    else if (phrase) this.showBuilder(phrase);
     else this.showStart();
   }
 

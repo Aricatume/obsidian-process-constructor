@@ -5,12 +5,13 @@ export const TAKE = {
   new: { name: "новым файлам в папке", folder: true },
   note: { name: "одной и той же заметке" },
   open: { name: "открытой заметке или выделенному" },
-  self: { name: "письмам из почты" },
+  self: { name: "тому, что возьмёт сам" },
 };
 // due(a, now) отвечает, пора ли. takes: к чему такой запуск умеет применяться.
 export const WHEN = {
   file: { name: "появится файл в папке", icon: "file-plus-2", takes: ["new"], due: () => true },
   time: { name: "настанет время", icon: "clock", takes: ["new", "note", "self"], due: (a, now) => lastMoment(a, now) > (a.last ?? now) },
+  hour: { name: "пройдёт час", icon: "timer", takes: ["new", "note", "self"], due: (a, now) => now - (a.last ?? now) >= 3_600_000 },
   button: { name: "я нажму кнопку", icon: "mouse-pointer-click", takes: ["open", "new", "note", "self"], due: () => false },
 };
 const RETRY = 5 * 60_000;

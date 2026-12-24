@@ -99,7 +99,7 @@ async function runTextLeaf(units, call, state, { limit = Infinity, stopped, room
     if (stopped() || [...used.values()].some((n) => n >= limit)) break;
     const res = await runText(proc, unit, {
       from, live: (log) => (state.live = { name: unit.name, log }),
-      call, stopped, room, files: proc.text.files,
+      call, stopped, room, files: proc.text.files, blobs: proc.text.blobs, write: proc.text.write, picture: proc.text.picture, memory: proc.text.memory, recall: proc.text.recall, asked: proc.text.asked,
       budget: (n) => limit - (used.get(n) ?? 0),
       spent: (n) => used.set(n, (used.get(n) ?? 0) + 1),
       tick: (n) => {

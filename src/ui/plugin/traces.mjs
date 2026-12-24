@@ -1,9 +1,11 @@
-import { requestUrl } from "obsidian";
+import { normalizePath, requestUrl } from "obsidian";
 import { FIRST, nfc, showOf, withTimeout } from "../common.mjs";
+import * as C from "../../contract.mjs";
 import * as K from "../../core.mjs";
 import * as Kits from "../../kits.mjs";
 import * as L from "../../library.mjs";
 import { KINDS, isLocal, listModels, normalizeUrl } from "../../llm.mjs";
+import { remember } from "../../memory.mjs";
 import * as R from "../../run.mjs";
 import * as Trace from "../../trace.mjs";
 
@@ -29,7 +31,7 @@ export const Traces = (Base) => class extends Base {
   }
 
   // Человек поправил один шаг: всё до него остаётся, дальше процесс идёт заново.
-  async continueRun(run, row, at, value) {
+  async continueRun(run, row, at, value, deep = false) {
     if (this.run?.active) return;
     const { proc } = run;
     const state = K.newStates(proc, () => this.listeners.forEach((f) => f()))[0];
@@ -45,7 +47,7 @@ export const Traces = (Base) => class extends Base {
         run.done++;
         return res;
       };
-      await K.execute(proc, [row.unit], call, [state], { stopped: () => run.stop, room: conn.room, from: { log: row.log, at, value } });
+      await K.execute(proc, [row.unit], call, [state], { stopped: () => run.stop, room: conn.room, from: { log: row.log, at, value, deep } });
     } catch (e) {
       run.problem = e.message;
     }
@@ -70,6 +72,74 @@ export const Traces = (Base) => class extends Base {
     return vault.create(path, `## Вход\n${plain(row.unit.text)}\n\n## Правильный ответ\n${plain(value)}\n`);
   }
 
+  async freePath(dir, name) {
+    const [, stem, ext] = name.match(/^(.*?)(\.\w+)?$/s);
+    const base = `${dir}/${L.safeName(stem)}`;
+    let path = `${base}${ext ?? ""}`;
+    for (let k = 2; await this.app.vault.adapter.exists(path); k++) path = `${base} ${k}${ext ?? ""}`;
+    return path;
+  }
+
+  // Дописать в таблицу человека. Сначала копия рядом с прогоном, записи в один файл идут по очереди.
+  writeTable(run, file, make) {
+    const { vault } = this.app;
+    const work = async () => {
+      const dir = file.parent.path === "/" ? "" : `${file.parent.path}/`;
+      for (const lock of [`${dir}~$${file.name}`, `${dir}.~lock.${file.name}#`]) if (await vault.adapter.exists(lock)) throw new Error(`«${file.name}» открыт в другой программе. Закройте его и запустите снова`);
+      const bytes = await this.bytes(file);
+      const r = await make({ name: file.name, bytes });
+      if (!r.added) return r;
+      const box = `${run.proc.folder}/прогоны`;
+      run.copies ??= new Set();
+      if (!run.copies.has(file.path)) {
+        if (!(await vault.adapter.exists(box))) await vault.createFolder(box);
+        await vault.createBinary(await this.freePath(box, `${run.started} копия ${file.name}`), bytes.slice().buffer);
+        run.copies.add(file.path);
+      }
+      try {
+        await vault.modifyBinary(file, r.bytes.slice().buffer);
+      } catch (e) {
+        throw new Error(/EBUSY|EPERM|EACCES/.test(`${e.code} ${e.message}`) ? `«${file.name}» занят. Закройте его в Excel и запустите снова` : `Не записалось в «${file.name}»: ${e.message}`);
+      }
+      return r;
+    };
+    this.tables = (this.tables ?? Promise.resolve()).catch(() => {}).then(work);
+    return this.tables;
+  }
+
+  // Память процесса между запусками: обычные заметки в его папке
+  memoryOf(folder) {
+    const { vault } = this.app;
+    const at = (name) => normalizePath(`${folder}/память/${L.safeName(name)}.md`);
+    return {
+      get: async (name) => C.body(vault.getFileByPath(at(name)) ? await vault.read(vault.getFileByPath(at(name))) : ""),
+      add: async (name, value) => {
+        const file = vault.getFileByPath(at(name));
+        const { text, added } = remember(file ? await vault.read(file) : "", value, { day: window.moment().format("DD.MM.YYYY") });
+        if (added) await (file ? vault.modify(file, text) : this.writeAll({ [at(name)]: text }));
+        return added;
+      },
+    };
+  }
+  // Что модель уже решила о парах мест в длинных документах: отпечаток вопроса и «да» или «нет», без текста.
+  // Файл один на модель, поэтому «Карта документа» и «Спросить документ» не спрашивают об одном дважды.
+  recallOf(model) {
+    const { adapter } = this.app.vault;
+    const dir = `${this.manifest.dir}/карты`;
+    const at = `${dir}/${L.safeName(model).slice(0, 80)}.json`;
+    return {
+      open: async () => new Map(await adapter.read(at).then(JSON.parse).catch(() => [])),
+      save: async (all) => {
+        if (!(await adapter.exists(dir))) await adapter.mkdir(dir);
+        await adapter.write(at, JSON.stringify([...all].slice(-20_000)));
+      },
+    };
+  }
+  // Ответы на «Спроси»: их дают до запуска, и они остаются на следующий раз
+  answersOf(folder) {
+    return new Map(Object.entries(this.settings.asked[folder] ?? {}));
+  }
+
   // Каждый шаг сохраняется сразу: если дальше что-то сломается, сделанное останется.
   async saveStep(run, s) {
     if (!s.rows.length) return;
@@ -79,9 +149,7 @@ export const Traces = (Base) => class extends Base {
     for (const r of s.rows) for (const b of r.books ?? []) {
       if (b.path) continue;
       if (!(await this.app.vault.adapter.exists(dir))) await this.app.vault.createFolder(dir);
-      const base = `${dir}/${run.started} ${L.safeName(b.name.replace(/\.xlsx$/i, ""))}`;
-      b.path = `${base}.xlsx`;
-      for (let k = 2; await this.app.vault.adapter.exists(b.path); k++) b.path = `${base} ${k}.xlsx`;
+      b.path = await this.freePath(dir, `${run.started} ${b.name}`);
       await this.app.vault.createBinary(b.path, b.bytes.buffer.slice(b.bytes.byteOffset, b.bytes.byteOffset + b.bytes.byteLength));
     }
     const text = R.resultNote({ name: s.title, contract: s.proc.contract, model: run.model, started: run.started.slice(0, 10), rows: s.rows, trial: s.skipped, show: showOf(s.proc) });
